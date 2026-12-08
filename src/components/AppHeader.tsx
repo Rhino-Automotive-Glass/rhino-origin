@@ -97,6 +97,14 @@ export default function AppHeader() {
                       )}
                     </div>
 
+                    <Link
+                      href="/account/password"
+                      onClick={() => setMenuOpen(false)}
+                      className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                    >
+                      Cambiar contraseña
+                    </Link>
+
                     {/* Sign out */}
                     <button
                       onClick={() => {

@@ -1,6 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
+import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 
 export async function POST(request: Request): Promise<NextResponse> {
   const body = (await request.json()) as HandleUploadBody;
@@ -15,6 +16,13 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Design files belong to sheets, which only editors and above may create
+    // or edit. Without this, any signed-in account, including a self-signup
+    // with no role, could get Blob upload tokens.
+    if ((await getHierarchyLevel(supabase)) < EDITOR_LEVEL) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const jsonResponse = await handleUpload({

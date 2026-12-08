@@ -10,6 +10,12 @@ interface RoleContextType {
   user: User | null;
   role: UserRole | null;
   permissions: RolePermissions | null;
+  /**
+   * Signed in, and the user_roles lookup succeeded but found no row: a
+   * self-signed-up account, or one whose access was removed in Rhino Access.
+   * Such users get no access (the database lets them read no sheets either).
+   */
+  noRole: boolean;
   isLoading: boolean;
   refreshRole: () => Promise<void>;
 }
@@ -18,6 +24,7 @@ const RoleContext = createContext<RoleContextType>({
   user: null,
   role: null,
   permissions: null,
+  noRole: false,
   isLoading: true,
   refreshRole: async () => {},
 });
@@ -26,16 +33,19 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
   const [permissions, setPermissions] = useState<RolePermissions | null>(null);
+  const [noRole, setNoRole] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const supabase = createClient();
 
-  const fetchUserRole = async (userId: string) => {
+  // 'none' when the lookup succeeded and the user has no role; null when the
+  // lookup itself failed (the UI then stays permissive and RLS decides).
+  const fetchUserRole = async (userId: string): Promise<UserRole | 'none' | null> => {
     const { data, error } = await supabase
       .from('user_roles')
       .select('role_id, roles(name)')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.warn('[RoleProvider] Error fetching role:', error.message);
@@ -43,8 +53,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     }
 
     if (!data || !data.roles) {
-      console.warn('[RoleProvider] No role found for user:', userId);
-      return null;
+      return 'none';
     }
 
     return (data.roles as any).name as UserRole;
@@ -60,18 +69,22 @@ export function RoleProvider({ children }: { children: ReactNode }) {
       if (currentUser) {
         setUser(currentUser);
         const userRole = await fetchUserRole(currentUser.id);
-        if (userRole) {
+        if (userRole && userRole !== 'none') {
           setRole(userRole);
           setPermissions(getPermissions(userRole));
+          setNoRole(false);
         } else {
-          // No role found — leave permissions null so UI stays permissive
+          // 'none': no role, no access. null (lookup failed): leave
+          // permissions null so the UI stays permissive; RLS still decides.
           setRole(null);
           setPermissions(null);
+          setNoRole(userRole === 'none');
         }
       } else {
         setUser(null);
         setRole(null);
         setPermissions(null);
+        setNoRole(false);
       }
     } catch (error) {
       console.error('Error fetching role:', error);
@@ -92,6 +105,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setRole(null);
         setPermissions(null);
+        setNoRole(false);
         setIsLoading(false);
       }
     });
@@ -103,7 +117,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
 
   return (
     <RoleContext.Provider
-      value={{ user, role, permissions, isLoading, refreshRole }}
+      value={{ user, role, permissions, noRole, isLoading, refreshRole }}
     >
       {children}
     </RoleContext.Provider>

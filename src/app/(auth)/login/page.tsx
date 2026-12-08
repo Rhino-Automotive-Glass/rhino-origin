@@ -1,8 +1,9 @@
 'use client'
 
-import { LoginForm } from '@rhino-automotive-glass/auth-ui'
 import Link from 'next/link'
+import { AuthCallbackError, LoginForm } from '@rhino-automotive-glass/auth-ui'
 import { createClient } from '@/app/lib/supabase/client'
+import { SIGNUP_ENABLED } from '@/app/lib/auth/constants'
 
 export default function LoginPage() {
   const supabase = createClient()
@@ -16,6 +17,12 @@ export default function LoginPage() {
         </p>
       </div>
 
+      {/* /auth/callback sends failed email links here as ?error=<code>.
+          Shows the fixed message for the code, never the raw value. */}
+      <AuthCallbackError />
+
+      {/* Full-page navigation on success, so the middleware sees the new
+          cookies. On "Email not confirmed" it offers to resend the link. */}
       <LoginForm supabase={supabase} redirectTo="/" className="max-w-none" />
 
       <div className="flex flex-col items-center gap-2 text-sm">
@@ -25,15 +32,21 @@ export default function LoginPage() {
         >
           ¿Olvidaste tu contraseña?
         </Link>
-        <p className="text-slate-600">
-          ¿No tienes una cuenta?{' '}
-          <Link
-            href="/signup"
-            className="font-medium text-blue-600 hover:text-blue-500"
-          >
-            Regístrate
-          </Link>
-        </p>
+        {SIGNUP_ENABLED ? (
+          <p className="text-slate-600">
+            ¿No tienes una cuenta?{' '}
+            <Link
+              href="/signup"
+              className="font-medium text-blue-600 hover:text-blue-500"
+            >
+              Regístrate
+            </Link>
+          </p>
+        ) : (
+          <p className="text-slate-600">
+            El acceso es por invitación. Pide a un administrador que te invite.
+          </p>
+        )}
       </div>
     </div>
   )

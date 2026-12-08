@@ -7,6 +7,8 @@ DROP POLICY IF EXISTS "Users can insert own origin sheets" ON public.origin_shee
 DROP POLICY IF EXISTS "Users can delete own origin sheets" ON public.origin_sheets;
 
 -- SELECT: All authenticated users can view all sheets
+-- Superseded in production on 2026-09-19: reading now needs a role (level >= 10).
+-- See 20260919154731_018_no_role_no_access_origin_sheets.sql.
 CREATE POLICY "Authenticated users can view all origin sheets"
   ON public.origin_sheets
   FOR SELECT

@@ -18,11 +18,11 @@ export default function ForgotPasswordPage() {
         </p>
       </div>
 
-      <ForgotPasswordForm
-        supabase={supabase}
-        resetPath="/reset-password"
-        className="max-w-none"
-      />
+      {/* No resetPath and no redirectTo. The shared email template appends
+          ?token_hash=...&type=recovery to ${origin}/auth/callback, and the
+          callback routes type=recovery to /reset-password. resetPath would add
+          ?next=... and break the link. */}
+      <ForgotPasswordForm supabase={supabase} className="max-w-none" />
 
       <Link
         href="/login"
