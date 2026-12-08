@@ -1,10 +1,14 @@
 'use client'
 
-import { SignupForm } from '@rhino-automotive-glass/auth-ui'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { SignupForm } from '@rhino-automotive-glass/auth-ui'
 import { createClient } from '@/app/lib/supabase/client'
+import { MIN_PASSWORD_LENGTH, SIGNUP_ENABLED } from '@/app/lib/auth/constants'
 
 export default function SignupPage() {
+  if (!SIGNUP_ENABLED) notFound()
+
   const supabase = createClient()
 
   return (
@@ -16,7 +20,14 @@ export default function SignupPage() {
         </p>
       </div>
 
-      <SignupForm supabase={supabase} className="max-w-none" />
+      {/* No redirectTo: the package default ${origin}/auth/callback is the
+          standard callback, and the shared email template appends
+          ?token_hash=... to it. */}
+      <SignupForm
+        supabase={supabase}
+        minLength={MIN_PASSWORD_LENGTH}
+        className="max-w-none"
+      />
 
       <p className="text-center text-sm text-slate-600">
         ¿Ya tienes una cuenta?{' '}

@@ -4,8 +4,11 @@ import { UpdatePasswordForm } from '@rhino-automotive-glass/auth-ui'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase/client'
+import { MIN_PASSWORD_LENGTH } from '@/app/lib/auth/constants'
 
-// Reached from the recovery email via /auth/callback, which sets the recovery session.
+// Reached from recovery and invite emails via /auth/callback, which sets the
+// session. Without one (expired, reused or other-browser link) the form shows
+// its invalid-link state.
 export default function ResetPasswordPage() {
   const supabase = createClient()
   const router = useRouter()
@@ -21,6 +24,7 @@ export default function ResetPasswordPage() {
 
       <UpdatePasswordForm
         supabase={supabase}
+        minLength={MIN_PASSWORD_LENGTH}
         onSuccess={() => router.replace('/')}
         className="max-w-none"
       />

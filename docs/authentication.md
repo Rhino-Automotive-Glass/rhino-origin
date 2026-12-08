@@ -2,7 +2,9 @@
 
 ## Overview
 
-Rhino Origin uses Supabase for email/password authentication. The system protects all routes except `/login` and redirects unauthenticated users automatically.
+Rhino Origin uses Supabase email/password authentication through `@rhino-automotive-glass/auth-ui` (0.7.2+), the package shared by every Rhino app (source: `../rhino-auth-ui`; integration standard in its `skills/rhino-auth-ui/SKILL.md`). The forms, the email-link callback and the proxy's session refresh and redirects all come from the package. Do not copy that logic back into the app.
+
+All the Rhino apps share one Supabase project, so they share one Site URL, one Redirect URL allowlist and one set of email templates. Authorization (roles, `RoleContext`) stays in this app; self-signed-up users have no role until an admin assigns one in Rhino Access.
 
 ## Architecture
 
@@ -11,9 +13,10 @@ Rhino Origin uses Supabase for email/password authentication. The system protect
 │                         Browser                                  │
 ├─────────────────────────────────────────────────────────────────┤
 │  1. User visits any page                                        │
-│  2. Middleware checks for valid session                         │
-│  3. If no session → redirect to /login                          │
-│  4. If session valid → allow access                             │
+│  2. proxy.ts refreshes the session (createAuthProxy)            │
+│  3. No session → /login; signed in on /login, /signup or        │
+│     /forgot-password → /                                         │
+│  4. /auth/* and /reset-password are open either way             │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -21,30 +24,35 @@ Rhino Origin uses Supabase for email/password authentication. The system protect
 │                      Supabase Auth                               │
 │  - Manages user sessions                                         │
 │  - Stores session in HTTP-only cookies                          │
-│  - Validates JWT tokens                                          │
+│  - Sends email links to {{ .RedirectTo }}?token_hash=…&type=…    │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ## File Structure
 
 ```
-src/app/
-├── lib/
-│   ├── supabase/
-│   │   ├── client.ts      # Browser-side Supabase client
-│   │   ├── server.ts      # Server-side Supabase client
-│   │   └── middleware.ts  # Session refresh logic
-│   └── auth/
-│       └── actions.ts     # Server actions (signIn, signOut)
-├── api/
-│   └── auth/
-│       └── callback/
-│           └── route.ts   # OAuth callback handler
-└── (auth)/
-    └── login/
-        └── page.tsx       # Login page
-
-middleware.ts              # Root middleware for route protection
+src/
+├── proxy.ts                   # createAuthProxy (session refresh + redirects)
+└── app/
+    ├── lib/
+    │   ├── supabase/
+    │   │   ├── client.ts      # Browser-side Supabase client
+    │   │   └── server.ts      # Server-side Supabase client
+    │   └── auth/
+    │       ├── actions.ts     # Server action: signOut
+    │       └── constants.ts   # SIGNUP_ENABLED, MIN_PASSWORD_LENGTH
+    ├── auth/
+    │   └── callback/
+    │       └── route.ts       # createAuthCallbackHandler (every email link)
+    ├── account/
+    │   └── password/
+    │       └── page.tsx       # ChangePasswordForm (signed in)
+    └── (auth)/
+        ├── layout.tsx         # AuthLayout, once for every auth page
+        ├── login/page.tsx     # LoginForm + AuthCallbackError
+        ├── signup/page.tsx    # SignupForm (404 when SIGNUP_ENABLED is false)
+        ├── forgot-password/page.tsx  # ForgotPasswordForm
+        └── reset-password/page.tsx   # UpdatePasswordForm (recovery and invite links)
 ```
 
 ## Configuration
@@ -56,54 +64,55 @@ Create `.env.local` with your Supabase credentials:
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGc...your-anon-key
+NPM_TOKEN=<GitHub token with read:packages>   # for npm install, see .npmrc
 ```
 
-### Supabase Dashboard
+`app/globals.css` must keep `@import "@rhino-automotive-glass/auth-ui/styles.css";` right after Tailwind, or the forms render unstyled.
 
-Add redirect URLs in Authentication → URL Configuration:
-- `http://localhost:3000/api/auth/callback` (development)
-- `https://your-domain.vercel.app/api/auth/callback` (production)
+### Supabase Dashboard (shared project: read, do not edit)
+
+- **Redirect URLs** must list `https://rhino-origin.vercel.app/auth/callback` and `http://localhost:3000/**`. An unlisted `redirectTo` is silently replaced by the Site URL, which belongs to another Rhino app.
+- **Email templates** link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=<type>`, so the `redirectTo` an app sends must carry no query string. Never pass `resetPath` to `ForgotPasswordForm`: it adds `?next=…` and breaks the recovery link.
 
 ## How It Works
 
-### 1. Middleware (`middleware.ts`)
-
-Runs on every request to protect routes:
+### 1. Proxy (`src/proxy.ts`)
 
 ```typescript
-export async function middleware(request: NextRequest) {
-  return await updateSession(request)
-}
+export const proxy = createAuthProxy({
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  supabaseKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+})
 ```
 
-The `updateSession` function:
-- Refreshes the session if needed
-- Checks if user is authenticated
-- Redirects to `/login` if not authenticated
-- Redirects authenticated users away from `/login`
+It refreshes the session cookies on every matched request, sends signed-out users to `/login`, and sends signed-in users away from `/login`, `/signup` and `/forgot-password`. `/auth/*` and `/reset-password` stay reachable either way, because email links arrive without a session. The matcher (in the app, read statically by Next.js) skips static files and images so the login background loads signed out.
 
-### 2. Server Actions (`src/app/lib/auth/actions.ts`)
+### 2. Email links (`src/app/auth/callback/route.ts`)
 
-**Sign In:**
 ```typescript
-export async function signIn(email: string, password: string) {
-  const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) return { error: error.message }
-  redirect('/')
-}
+export const GET = createAuthCallbackHandler({ createClient })
 ```
 
-**Sign Out:**
+`SignupForm` and `ForgotPasswordForm` get no `redirectTo`: the package default is `${origin}/auth/callback`. The handler verifies `token_hash` links and PKCE `code` links, sends `type=recovery` and `type=invite` to `/reset-password` and everything else to `/`, and only follows same-origin `next` paths. Failures go to `/login?error=<code>`, where `<AuthCallbackError />` shows a fixed message for the code and never the raw value.
+
+### 3. Sign-in and sign-out
+
+`LoginForm` signs in from the browser and does a full-page navigation to `/`, so the proxy sees the new cookies. On "Email not confirmed" it offers "Resend confirmation email". Sign-out stays a server action:
+
 ```typescript
 export async function signOut() {
   const supabase = await createClient()
   await supabase.auth.signOut()
+  revalidatePath('/', 'layout')
   redirect('/login')
 }
 ```
 
-### 3. Supabase Clients
+### 4. Change password (`/account/password`)
+
+Linked as "Cambiar contraseña" in the header menu. `ChangePasswordForm` first checks the current password with a sign-in, because Supabase skips its own "require current password" check for sessions that started from an email link.
+
+### 5. Supabase Clients
 
 **Browser Client** (`client.ts`) - For client components:
 ```typescript
@@ -184,16 +193,14 @@ export async function GET(request: Request) {
 
 ## Adding Authentication to New Routes
 
-All routes are protected by default via middleware. To make a route public, update `middleware.ts`:
+Every route needs sign-in by default. To make part of the app public, pass `isProtected` to `createAuthProxy` in `src/proxy.ts`:
 
 ```typescript
-if (
-  !user &&
-  !request.nextUrl.pathname.startsWith('/login') &&
-  !request.nextUrl.pathname.startsWith('/public-route')  // Add here
-) {
-  return NextResponse.redirect(url)
-}
+export const proxy = createAuthProxy({
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  supabaseKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  isProtected: (path) => !path.startsWith('/public-route'),
+})
 ```
 
 ## Getting Current User
@@ -236,9 +243,9 @@ export function UserInfo() {
 
 ### Redirect loops
 - Clear browser cookies
-- Check middleware logic for conflicting rules
+- Check `isProtected` in `src/proxy.ts` for conflicting rules
 
 ### Cross-origin API failures
 - Verify the external API accepts Bearer tokens
 - Check that the access_token is being sent correctly
-- Verify the external API's middleware is configured properly
+- Verify the external API's proxy is configured properly
