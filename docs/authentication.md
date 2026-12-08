@@ -136,6 +136,14 @@ export async function createClient() {
 }
 ```
 
+## Users without a role
+
+Signup is open on every Rhino app (they share one Supabase project), and new accounts start with no role until an admin assigns one in Rhino Access. "Signed in" therefore never means "allowed":
+
+- **Database:** `origin_sheets` SELECT needs `current_user_hierarchy_level() >= 10` (viewer and above); insert, update and delete need 60 (editor) or more, with QA (50) able to update and admins (80) able to delete any sheet. The read rule came from the shared migration 018 (2026-09-19); see `supabase/migrations/20260919154731_018_no_role_no_access_origin_sheets.sql`.
+- **UI:** `RoleContext` sets `noRole` when the `user_roles` lookup succeeds with no row, and `/` and `/hojas-origen` then show `NoRoleNotice` instead of the app. If the lookup itself fails, the UI stays permissive and RLS decides.
+- **API:** `/api/upload` and `/api/upload/complete` require level 60 (`getHierarchyLevel` in `src/app/lib/auth/hierarchy.ts`), so accounts without a role get no Vercel Blob upload tokens.
+
 ## Cross-Origin API Calls
 
 Rhino Origin calls external APIs (e.g., rhino-product-code-description) using Bearer token authentication.

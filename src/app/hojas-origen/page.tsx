@@ -8,6 +8,7 @@ import { EDITING_SHEET_KEY, EDITING_ID_KEY, SheetSummary } from "@/components/wi
 import type { OriginSheet } from "@/types/originSheet";
 import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
+import NoRoleNotice from "@/components/NoRoleNotice";
 import { createPortal } from "react-dom";
 
 interface SheetWithOwner extends OriginSheet {
@@ -22,7 +23,7 @@ export default function HojasOrigenPage() {
   const [verificandoId, setVerificandoId] = useState<string | null>(null);
   const [viewingSheet, setViewingSheet] = useState<SheetWithOwner | null>(null);
   const router = useRouter();
-  const { user, permissions, isLoading: roleLoading } = useRole();
+  const { user, permissions, noRole, isLoading: roleLoading } = useRole();
 
   // When role is not yet resolved (loading or query failed), allow all actions
   // Once role is resolved, enforce permissions
@@ -173,6 +174,8 @@ export default function HojasOrigenPage() {
       setVerificandoId(null);
     }
   };
+
+  if (noRole) return <NoRoleNotice />;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">

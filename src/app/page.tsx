@@ -14,6 +14,7 @@ import {
 import { OriginSheetInfoSection } from "@/components/OriginSheetInfoSection";
 import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
+import NoRoleNotice from "@/components/NoRoleNotice";
 
 function LimpiarButton() {
   const { resetForm } = useFormData();
@@ -155,6 +156,9 @@ function HomeContent() {
 }
 
 export default function Home() {
+  const { noRole } = useRole();
+  if (noRole) return <NoRoleNotice />;
+
   return (
     <WizardProvider>
       <FormDataProvider>
