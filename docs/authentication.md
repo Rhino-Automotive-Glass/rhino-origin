@@ -2,7 +2,9 @@
 
 ## Overview
 
-Rhino Origin uses Supabase email/password authentication through `@rhino-automotive-glass/auth-ui` (0.7.2+), the package shared by every Rhino app (source: `../rhino-auth-ui`; integration standard in its `skills/rhino-auth-ui/SKILL.md`). The forms, the email-link callback and the proxy's session refresh and redirects all come from the package. Do not copy that logic back into the app.
+Rhino Origin uses Supabase email/password authentication through `@rhino-automotive-glass/auth-ui` (0.9.0+), the package shared by every Rhino app (source: `../rhino-auth-ui`; integration standard in its `skills/rhino-auth-ui/SKILL.md`). The login screens, the email-link callback and the proxy's session refresh and redirects all come from the package. Do not copy that logic back into the app.
+
+Each auth page renders only the package's screen. All login text, Supabase errors included, is Spanish and comes from the package (since 0.9.0, 2026-12-11), so every Rhino app shows the same screen: add no headings, links or notices around a screen.
 
 All the Rhino apps share one Supabase project, so they share one Site URL, one Redirect URL allowlist and one set of email templates. Authorization (roles, `RoleContext`) stays in this app; self-signed-up users have no role until an admin assigns one in Rhino Access.
 
@@ -49,10 +51,10 @@ src/
     │       └── page.tsx       # ChangePasswordForm (signed in)
     └── (auth)/
         ├── layout.tsx         # AuthLayout, once for every auth page
-        ├── login/page.tsx     # LoginForm + AuthCallbackError
-        ├── signup/page.tsx    # SignupForm (404 when SIGNUP_ENABLED is false)
-        ├── forgot-password/page.tsx  # ForgotPasswordForm
-        └── reset-password/page.tsx   # UpdatePasswordForm (recovery and invite links)
+        ├── login/page.tsx     # LoginScreen (includes AuthCallbackError)
+        ├── signup/page.tsx    # SignupScreen (404 when SIGNUP_ENABLED is false)
+        ├── forgot-password/page.tsx  # ForgotPasswordScreen
+        └── reset-password/page.tsx   # ResetPasswordScreen (recovery and invite links)
 ```
 
 ## Configuration
@@ -93,11 +95,11 @@ It refreshes the session cookies on every matched request, sends signed-out user
 export const GET = createAuthCallbackHandler({ createClient })
 ```
 
-`SignupForm` and `ForgotPasswordForm` get no `redirectTo`: the package default is `${origin}/auth/callback`. The handler verifies `token_hash` links and PKCE `code` links, sends `type=recovery` and `type=invite` to `/reset-password` and everything else to `/`, and only follows same-origin `next` paths. Failures go to `/login?error=<code>`, where `<AuthCallbackError />` shows a fixed message for the code and never the raw value.
+`SignupScreen` and `ForgotPasswordScreen` get no `redirectTo`: the package default is `${origin}/auth/callback`. The handler verifies `token_hash` links and PKCE `code` links, sends `type=recovery` and `type=invite` to `/reset-password` and everything else to `/`, and only follows same-origin `next` paths. Failures go to `/login?error=<code>`, where `<AuthCallbackError />` shows a fixed message for the code and never the raw value.
 
 ### 3. Sign-in and sign-out
 
-`LoginForm` signs in from the browser and does a full-page navigation to `/`, so the proxy sees the new cookies. On "Email not confirmed" it offers "Resend confirmation email". Sign-out stays a server action:
+`LoginScreen` signs in from the browser and does a full-page navigation to `/`, so the proxy sees the new cookies. On "Email not confirmed" it offers "Reenviar correo de confirmación". Sign-out stays a server action:
 
 ```typescript
 export async function signOut() {
