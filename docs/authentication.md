@@ -2,7 +2,7 @@
 
 ## Overview
 
-Rhino Origin uses Supabase email/password authentication through `@rhino-automotive-glass/auth-ui` (0.9.1+), the package shared by every Rhino app (source: `../rhino-auth-ui`; integration standard in its `skills/rhino-auth-ui/SKILL.md`). The login screens, the email-link callback and the proxy's session refresh and redirects all come from the package. Do not copy that logic back into the app.
+Rhino Origin uses Supabase email/password authentication through `@rhino-automotive-glass/auth-ui` (0.9.2+), the package shared by every Rhino app (source: `../rhino-auth-ui`; integration standard in its `skills/rhino-auth-ui/SKILL.md`). The login screens, the email-link callback and the proxy's session refresh and redirects all come from the package. Do not copy that logic back into the app.
 
 Each auth page renders only the package's screen. All login text, Supabase errors included, is Spanish and comes from the package (since 0.9.0, 2026-12-11), so every Rhino app shows the same screen: add no headings, links or notices around a screen.
 
