@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { del } from "@vercel/blob";
 import { createClient } from "@/app/lib/supabase/server";
+import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
+import { isUserUploadPathname } from "@/lib/upload/paths";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function DELETE(
   request: Request,
@@ -8,6 +13,10 @@ export async function DELETE(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
+    if (!UUID_PATTERN.test(id)) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
     const supabase = await createClient();
 
     // Verify user is authenticated
@@ -20,34 +29,21 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get the file to verify ownership and get blob URL
-    // RLS allows the owner, or an admin for an orphaned file
-    const { data: file, error: selectError } = await supabase
-      .from("diseno_files")
-      .select("blob_url, blob_pathname")
-      .eq("id", id)
-      .single();
-
-    if (selectError || !file) {
-      return NextResponse.json(
-        { error: "File not found" },
-        { status: 404 }
-      );
+    // Same level as uploading: removing design files is part of editing
+    // sheets. RLS applies the same rule.
+    if ((await getHierarchyLevel(supabase)) < EDITOR_LEVEL) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Delete from Vercel Blob
-    try {
-      await del(file.blob_url);
-    } catch (blobError) {
-      console.error("Blob deletion error:", blobError);
-      // Continue with database deletion even if blob deletion fails
-    }
-
-    // Delete from Supabase (RLS: owner, or admin for an orphaned file)
-    const { error: deleteError } = await supabase
+    // Delete the row first (RLS: the uploader, or an admin for an orphaned
+    // file) and read back what was deleted. No row means no permission or no
+    // such file; the blob is not touched.
+    const { data: file, error: deleteError } = await supabase
       .from("diseno_files")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .select("user_id, blob_pathname")
+      .maybeSingle();
 
     if (deleteError) {
       console.error("Supabase delete error:", deleteError);
@@ -55,6 +51,26 @@ export async function DELETE(
         { error: "Failed to delete file metadata" },
         { status: 500 }
       );
+    }
+
+    if (!file) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    // Delete the blob only when its pathname sits under the uploader's own
+    // prefix, by pathname, never by a URL taken from the row. Rows from before
+    // the prefix existed (blob at the store root), and orphaned rows whose
+    // uploader is gone, keep their blob: nothing proves whose it is, and saved
+    // sheets may still link to it.
+    if (file.user_id && isUserUploadPathname(file.blob_pathname, file.user_id)) {
+      try {
+        await del(file.blob_pathname);
+      } catch (blobError) {
+        // The row is gone; a leftover blob is only unused storage.
+        console.error("Blob deletion error:", blobError);
+      }
+    } else {
+      console.warn("Kept blob of deleted diseno_files row:", id, file.blob_pathname);
     }
 
     return NextResponse.json({ success: true });

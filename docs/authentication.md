@@ -144,7 +144,16 @@ Signup is open on every Rhino app (they share one Supabase project), and new acc
 
 - **Database:** `origin_sheets` SELECT needs `current_user_hierarchy_level() >= 10` (viewer and above); insert, update and delete need 60 (editor) or more, with QA (50) able to update and admins (80) able to delete any sheet. The read rule came from the shared migration 018 (2026-09-19); see `supabase/migrations/20260919154731_018_no_role_no_access_origin_sheets.sql`.
 - **UI:** `RoleContext` sets `noRole` when the `user_roles` lookup succeeds with no row, and `/` and `/hojas-origen` then show `NoRoleNotice` instead of the app. If the lookup itself fails, the UI stays permissive and RLS decides.
-- **API:** `/api/upload` and `/api/upload/complete` require level 60 (`getHierarchyLevel` in `src/app/lib/auth/hierarchy.ts`), so accounts without a role get no Vercel Blob upload tokens.
+- **API:** `/api/upload`, `/api/upload/complete` and `DELETE /api/upload/[id]` require level 60 (`getHierarchyLevel` in `src/app/lib/auth/hierarchy.ts`), so accounts without a role get no Vercel Blob upload tokens and delete no files.
+
+## Design file ownership
+
+Design files are public Vercel Blob objects under their uploader's prefix, `diseno/<user id>/<file name>-<random suffix>` (`src/lib/upload/paths.ts`):
+
+- `/api/upload` issues upload tokens only for the caller's own prefix, with `addRandomSuffix`, so URLs cannot be guessed and same-named files do not collide.
+- `/api/upload/complete` records a file only if its pathname is under the caller's prefix, and takes the URL, size and content type from the Blob store (`head`), not from the request.
+- `diseno_files` INSERT and DELETE need level 60; the `diseno_files_blob_pathname_owner_prefix` check makes every new row's pathname sit under its `user_id` (`supabase/migrations/20261216063703_diseno_files_owner_prefix.sql`).
+- `DELETE /api/upload/[id]` deletes the row first, then the blob by pathname, and only when the pathname is under the row's uploader prefix. Rows from before the prefix (blobs at the store root) and orphaned rows lose only their row; their blobs stay.
 
 ## Cross-Origin API Calls
 

@@ -2,11 +2,12 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
+import { isUserUploadPathname } from "@/lib/upload/paths";
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const body = (await request.json()) as HandleUploadBody;
-
   try {
+    const body = (await request.json()) as HandleUploadBody;
+
     // Verify user is authenticated
     const supabase = await createClient();
     const {
@@ -29,6 +30,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
+        // Tokens only for the caller's own diseno/<user id>/ prefix, so a
+        // blob's pathname always names its uploader.
+        if (!isUserUploadPathname(pathname, user.id)) {
+          throw new Error("Invalid upload path");
+        }
+
         // Validate file extension
         const extension = pathname.toLowerCase().slice(pathname.lastIndexOf("."));
         const allowedExtensions = [
@@ -71,6 +78,9 @@ export async function POST(request: Request): Promise<NextResponse> {
             "application/octet-stream",
           ],
           maximumSizeInBytes: 100 * 1024 * 1024, // 100MB
+          // Unguessable URLs, and two files with the same name no longer
+          // collide ("blob already exists").
+          addRandomSuffix: true,
         };
       },
     });

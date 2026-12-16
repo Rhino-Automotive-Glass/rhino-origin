@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { head, BlobNotFoundError } from "@vercel/blob";
 import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
+import { isUserUploadPathname } from "@/lib/upload/paths";
 import type { UploadCompleteRequest, PersistedFile } from "@/types/upload";
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -27,14 +29,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const body: UploadCompleteRequest = await request.json();
 
     // Validate required fields
-    if (
-      !body.blob_url ||
-      !body.blob_pathname ||
-      !body.filename ||
-      !body.file_size ||
-      !body.content_type ||
-      !body.file_type
-    ) {
+    if (!body.blob_pathname || !body.filename || !body.file_type) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -49,16 +44,34 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
+    // Only blobs this user uploaded: /api/upload issues tokens for the
+    // caller's own prefix only, so the prefix proves who uploaded the blob.
+    if (!isUserUploadPathname(body.blob_pathname, user.id)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // URL, pathname, size and type come from the Blob store, not the client:
+    // the row must describe a blob that exists in this store.
+    let blob;
+    try {
+      blob = await head(body.blob_pathname);
+    } catch (error) {
+      if (error instanceof BlobNotFoundError) {
+        return NextResponse.json({ error: "File not found" }, { status: 400 });
+      }
+      throw error;
+    }
+
     // Insert file metadata into Supabase
     const { data, error } = await supabase
       .from("diseno_files")
       .insert({
         user_id: user.id,
-        blob_url: body.blob_url,
-        blob_pathname: body.blob_pathname,
+        blob_url: blob.url,
+        blob_pathname: blob.pathname,
         filename: body.filename,
-        file_size: body.file_size,
-        content_type: body.content_type,
+        file_size: blob.size,
+        content_type: blob.contentType,
         file_type: body.file_type,
         order_code: body.order_code || null,
       })
