@@ -13,13 +13,12 @@ import {
   ACCEPTED_EXTENSIONS,
   MAX_FILE_COUNT,
 } from "@/lib/upload/validation";
-import { uploadFile, deleteFile, listFiles } from "@/lib/upload/uploader";
+import { uploadFile, deleteFile } from "@/lib/upload/uploader";
 import type { UploadingFile, PersistedFile } from "@/types/upload";
 
 export function DisenoStep() {
   const {
     formData,
-    setPersistedFiles,
     addPersistedFile,
     removePersistedFile,
     addUploadingFile,
@@ -30,7 +29,6 @@ export function DisenoStep() {
   const persistedFiles = formData.diseno.persistedFiles;
   const uploadingFiles = formData.diseno.uploadingFiles;
   const [isDragging, setIsDragging] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
@@ -41,20 +39,10 @@ export function DisenoStep() {
     setPortalContainer(document.body);
   }, []);
 
-  // Load persisted files on mount
-  useEffect(() => {
-    async function loadFiles() {
-      setIsLoading(true);
-      const result = await listFiles();
-      if (result.error) {
-        setError(result.error);
-      } else {
-        setPersistedFiles(result.files);
-      }
-      setIsLoading(false);
-    }
-    loadFiles();
-  }, [setPersistedFiles]);
+  // The step shows only this sheet's files: what the sheet being edited
+  // already has, or what was uploaded for this draft. It used to load every
+  // file the user had ever uploaded, which attached them all to each new
+  // sheet.
 
   const totalFileCount = persistedFiles.length + uploadingFiles.length;
 
@@ -161,6 +149,8 @@ export function DisenoStep() {
 
   const handleDeletePersisted = useCallback(
     async (id: string) => {
+      // Removes the file from this sheet. The server deletes the file itself
+      // only when no saved sheet links to it.
       setDeletingFileId(id);
       const result = await deleteFile(id);
       if (result.success) {
@@ -294,16 +284,8 @@ export function DisenoStep() {
           </p>
         </div>
 
-        {/* Loading State */}
-        {isLoading && (
-          <div className="flex items-center justify-center py-4">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
-            <span className="ml-2 text-sm text-gray-500">Cargando archivos...</span>
-          </div>
-        )}
-
         {/* File Names Summary */}
-        {!isLoading && totalFileCount > 0 && (
+        {totalFileCount > 0 && (
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {allFileNames.map((file, index) => (

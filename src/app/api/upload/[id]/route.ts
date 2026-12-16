@@ -35,6 +35,28 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    // A file that a saved sheet links to stays, row and blob: removing it
+    // from the sheet being edited must not break that sheet, or any other
+    // sheet that got the same file attached. Editors and above can read
+    // every sheet, so this sees them all. Any error keeps the file.
+    const { data: linkedSheets, error: linkError } = await supabase
+      .from("origin_sheets")
+      .select("id")
+      .contains("data", { Diseno: { archivos: [{ id }] } })
+      .limit(1);
+
+    if (linkError) {
+      console.error("Sheet link check error:", linkError);
+      return NextResponse.json(
+        { error: "Failed to check file usage" },
+        { status: 500 }
+      );
+    }
+
+    if (linkedSheets.length > 0) {
+      return NextResponse.json({ success: true, kept: true });
+    }
+
     // Delete the row first (RLS: the uploader, or an admin for an orphaned
     // file) and read back what was deleted. No row means no permission or no
     // such file; the blob is not touched.

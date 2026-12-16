@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useWizard } from "./WizardContext";
-import { useFormData, EDITING_ID_KEY } from "./FormDataContext";
+import { useFormData, EDITING_ID_KEY, EDITING_META_KEY } from "./FormDataContext";
 import { createClient } from "@/app/lib/supabase/client";
 import { generateOriginSheetId } from "@/lib/originSheet/storage";
-import type { OriginSheet } from "@/types/originSheet";
+import type { OriginSheet, OriginSheetMetadata } from "@/types/originSheet";
 import { ReviewModal } from "./ReviewModal";
 
 export function WizardNavigation() {
@@ -28,19 +28,31 @@ export function WizardNavigation() {
   const handleFinalizar = () => {
     const now = new Date();
     const editingId = localStorage.getItem(EDITING_ID_KEY);
+
+    // An edit keeps who created the sheet and when; the database keeps the
+    // creator too. Verification always starts over after a save.
+    let original: Partial<OriginSheetMetadata> = {};
+    if (editingId) {
+      try {
+        original = JSON.parse(localStorage.getItem(EDITING_META_KEY) || "{}");
+      } catch {}
+    }
+
     const originSheet: OriginSheet = {
       id: editingId || generateOriginSheetId(),
       metadata: {
-        creadoPor: userEmail || "Usuario desconocido",
-        fechaGuardado: now.toISOString(),
-        fechaFormateada: now.toLocaleString("es-MX", {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        }),
+        creadoPor: original.creadoPor || userEmail || "Usuario desconocido",
+        fechaGuardado: original.fechaGuardado || now.toISOString(),
+        fechaFormateada:
+          original.fechaFormateada ||
+          now.toLocaleString("es-MX", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
         verificadoPor: null,
       },
       InformacionOrigen: {
@@ -106,8 +118,6 @@ export function WizardNavigation() {
         notas: formData.observaciones.notas || null,
       },
     };
-
-    console.log("Origin Sheet — handleFinalizar", JSON.stringify(originSheet, null, 2));
 
     setPendingSheet(originSheet);
     setShowReviewModal(true);
