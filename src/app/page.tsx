@@ -59,7 +59,6 @@ function HomeContent() {
   // Only block if role is fully resolved AND user explicitly lacks permission
   // While loading or if permissions are null (query failed), show the wizard
   const roleResolved = !isLoading && permissions !== null;
-  const canCreate = !roleResolved || permissions?.canCreateSheets;
 
   if (roleResolved && !permissions?.canCreateSheets) {
     return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { StepContainer } from "./StepContainer";
 import { useFormData } from "../wizard";
@@ -14,7 +14,8 @@ import {
   MAX_FILE_COUNT,
 } from "@/lib/upload/validation";
 import { uploadFile, deleteFile } from "@/lib/upload/uploader";
-import type { UploadingFile, PersistedFile } from "@/types/upload";
+import type { UploadingFile } from "@/types/upload";
+import { useIsClient } from "@/lib/hooks/useIsClient";
 
 export function DisenoStep() {
   const {
@@ -32,12 +33,8 @@ export function DisenoStep() {
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  const isClient = useIsClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setPortalContainer(document.body);
-  }, []);
 
   // The step shows only this sheet's files: what the sheet being edited
   // already has, or what was uploaded for this draft. It used to load every
@@ -331,7 +328,7 @@ export function DisenoStep() {
       </div>
 
       {/* Modal */}
-      {isModalOpen && portalContainer && createPortal(
+      {isModalOpen && isClient && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
           <div
             className="absolute inset-0 bg-black/50"
@@ -361,6 +358,7 @@ export function DisenoStep() {
                   <div className="flex-shrink-0">
                     {uploadingFile.type === "image" && uploadingFile.preview ? (
                       <div className="w-12 h-12 rounded overflow-hidden bg-gray-100 dark:bg-gray-600">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview, nothing to optimize */}
                         <img
                           src={uploadingFile.preview}
                           alt={uploadingFile.file.name}
@@ -453,6 +451,7 @@ export function DisenoStep() {
                   <div className="flex-shrink-0">
                     {file.file_type === "image" ? (
                       <div className="w-12 h-12 rounded overflow-hidden bg-gray-100 dark:bg-gray-600">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- 48px thumbnail of a user upload on Vercel Blob */}
                         <img
                           src={file.blob_url}
                           alt={file.filename}
@@ -530,7 +529,7 @@ export function DisenoStep() {
             </div>
           </div>
         </div>,
-        portalContainer
+        document.body
       )}
     </StepContainer>
   );

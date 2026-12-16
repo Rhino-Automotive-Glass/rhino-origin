@@ -1,12 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, ReactNode } from "react";
-import type {
-  FileType,
-  UploadStatus,
-  PersistedFile,
-  UploadingFile,
-} from "@/types/upload";
+import type { FileType, PersistedFile, UploadingFile } from "@/types/upload";
+import type { OriginSheet } from "@/types/originSheet";
 
 // Preparacion Step Data
 type EspesorOption = "4" | "5" | "6" | "otro";
@@ -20,17 +16,8 @@ interface PreparacionData {
   origenCustom: string;
 }
 
-// Diseno Step Data - Legacy (kept for compatibility during transition)
-interface UploadedFile {
-  id: string;
-  file: File;
-  preview: string | null;
-  type: "image" | "text" | "cad";
-}
-
+// Diseno Step Data: files saved with the sheet, and uploads in progress
 interface DisenoData {
-  files: UploadedFile[];
-  // New persisted files support
   persistedFiles: PersistedFile[];
   uploadingFiles: UploadingFile[];
 }
@@ -55,8 +42,7 @@ interface BarrenosData {
 }
 
 // Pulido Step Data
-const TIPO_PULIDO_OPTIONS = ["2", "4", "Mixto"] as const;
-type TipoPulidoOption = (typeof TIPO_PULIDO_OPTIONS)[number];
+type TipoPulidoOption = "2" | "4" | "Mixto";
 
 interface PulidoData {
   metrosLineales: string;
@@ -119,11 +105,6 @@ interface FormDataContextType {
   formData: FormData;
   updateOriginSheetInfo: (data: Partial<OriginSheetInfo>) => void;
   updatePreparacion: (data: Partial<PreparacionData>) => void;
-  updateDiseno: (data: Partial<DisenoData>) => void;
-  addDisenoFile: (file: UploadedFile) => void;
-  removeDisenoFile: (id: string) => void;
-  // New persisted file methods
-  setPersistedFiles: (files: PersistedFile[]) => void;
   addPersistedFile: (file: PersistedFile) => void;
   removePersistedFile: (id: string) => void;
   addUploadingFile: (file: UploadingFile) => void;
@@ -190,8 +171,10 @@ export function useEditingSheetId(): string | null {
   );
 }
 
-// Maps a saved OriginSheet back into the shape FormDataContext expects
-function mapOriginSheetToFormData(sheet: Record<string, any>) {
+// Maps a saved OriginSheet back into the shape FormDataContext expects. The
+// sheet comes from JSON (older sheets may lack sections), so every field is
+// optional and the option fields are narrowed back to the form's unions.
+function mapOriginSheetToFormData(sheet: Partial<OriginSheet>): FormData {
   return {
     originSheetInfo: {
       rhinoCode: sheet.InformacionOrigen?.rhinoCode || "",
@@ -199,10 +182,10 @@ function mapOriginSheetToFormData(sheet: Record<string, any>) {
       claveExterna: sheet.InformacionOrigen?.claveExterna || "",
     },
     preparacion: {
-      espesores: sheet.Preparacion?.espesores || [],
+      espesores: (sheet.Preparacion?.espesores || []) as EspesorOption[],
       espesorCustom: sheet.Preparacion?.espesorCustom || "",
       tolerancia: sheet.Preparacion?.tolerancia || "",
-      origen: sheet.Preparacion?.origen || "",
+      origen: (sheet.Preparacion?.origen || "") as OrigenOption | "",
       origenCustom: sheet.Preparacion?.origenCustom || "",
     },
     corte: {
@@ -213,24 +196,24 @@ function mapOriginSheetToFormData(sheet: Record<string, any>) {
     barrenos: {
       aplica: sheet.Barrenos?.aplica ?? false,
       cantidadBarrenos: sheet.Barrenos?.cantidad ?? 0,
-      barrenos: (sheet.Barrenos?.barrenos || []).map((b: Record<string, any>) => ({
+      barrenos: (sheet.Barrenos?.barrenos || []).map((b) => ({
         x: b.posicionX || "",
         y: b.posicionY || "",
         diametro: b.diametro || "",
       })),
     },
     templado: {
-      tipoMolde: sheet.Templado?.tipoMolde || "",
-      tipoProceso: sheet.Templado?.tipoProceso || "",
+      tipoMolde: (sheet.Templado?.tipoMolde || "") as TipoMoldeOption,
+      tipoProceso: (sheet.Templado?.tipoProceso || "") as TipoProcesoOption,
       radioCilindro: sheet.Templado?.radioCilindro || "",
     },
     pulido: {
       metrosLineales: sheet.Pulido?.metrosLineales || "",
-      tipoPulido: sheet.Pulido?.tipoPulido || "",
+      tipoPulido: (sheet.Pulido?.tipoPulido || "") as TipoPulidoOption | "",
     },
     serigrafia: {
       aplica: sheet.Serigrafia?.aplica ?? false,
-      color: sheet.Serigrafia?.color || "",
+      color: (sheet.Serigrafia?.color || "") as SerigrafiaData["color"],
       defroster_aplica: sheet.Serigrafia?.defroster?.aplica ?? false,
       defroster_area: sheet.Serigrafia?.defroster?.area || "",
     },
@@ -246,16 +229,15 @@ function mapOriginSheetToFormData(sheet: Record<string, any>) {
     // The sheet's own files. Without this, editing a sheet replaced its files
     // with whatever the design step loaded.
     diseno: {
-      files: [],
       persistedFiles: (sheet.Diseno?.archivos || []).map(
-        (a: { id: string; url?: string; nombre?: string; "tamaño"?: number; tipo: FileType }): PersistedFile => ({
+        (a): PersistedFile => ({
           id: a.id,
           blob_url: a.url || "",
           blob_pathname: "",
           filename: a.nombre || "",
           file_size: a["tamaño"] ?? 0,
           content_type: "",
-          file_type: a.tipo,
+          file_type: a.tipo as FileType,
           order_code: null,
           created_at: "",
         })
@@ -279,7 +261,6 @@ const initialFormData: FormData = {
     origenCustom: "",
   },
   diseno: {
-    files: [],
     persistedFiles: [],
     uploadingFiles: [],
   },
@@ -323,10 +304,6 @@ const FormDataContext = createContext<FormDataContextType>({
   formData: initialFormData,
   updateOriginSheetInfo: () => {},
   updatePreparacion: () => {},
-  updateDiseno: () => {},
-  addDisenoFile: () => {},
-  removeDisenoFile: () => {},
-  setPersistedFiles: () => {},
   addPersistedFile: () => {},
   removePersistedFile: () => {},
   addUploadingFile: () => {},
@@ -346,12 +323,16 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [initialized, setInitialized] = useState(false);
 
-  // Restore from localStorage on mount: editing sheet takes priority over draft
+  // Restore from localStorage on mount: editing sheet takes priority over draft.
+  // This has to run after hydration (the server has no localStorage), and the
+  // restored data then becomes ordinary editable state, so it is set here
+  // rather than read through useSyncExternalStore.
   useEffect(() => {
     try {
       const editing = localStorage.getItem(EDITING_SHEET_KEY);
       if (editing) {
         const sheet = JSON.parse(editing);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-time restore, see above
         setFormData((prev) => ({ ...prev, ...mapOriginSheetToFormData(sheet) }));
         localStorage.removeItem(EDITING_SHEET_KEY);
       } else {
@@ -375,8 +356,13 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
   // Persist draft to localStorage whenever form data changes
   useEffect(() => {
     if (!initialized) return;
-    const { originSheetInfo, diseno, ...rest } = formData;
-    const draft = { ...rest, diseno: { persistedFiles: diseno.persistedFiles } };
+    // The header (originSheetInfo) has its own storage key; uploads in
+    // progress cannot be restored.
+    const draft = {
+      ...formData,
+      originSheetInfo: undefined,
+      diseno: { persistedFiles: formData.diseno.persistedFiles },
+    };
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
   }, [formData, initialized]);
 
@@ -396,52 +382,6 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
       preparacion: {
         ...prev.preparacion,
         ...data,
-      },
-    }));
-  }, []);
-
-  const updateDiseno = useCallback((data: Partial<DisenoData>) => {
-    setFormData((prev) => ({
-      ...prev,
-      diseno: {
-        ...prev.diseno,
-        ...data,
-      },
-    }));
-  }, []);
-
-  const addDisenoFile = useCallback((file: UploadedFile) => {
-    setFormData((prev) => ({
-      ...prev,
-      diseno: {
-        ...prev.diseno,
-        files: [...prev.diseno.files, file],
-      },
-    }));
-  }, []);
-
-  const removeDisenoFile = useCallback((id: string) => {
-    setFormData((prev) => {
-      const fileToRemove = prev.diseno.files.find((f) => f.id === id);
-      if (fileToRemove?.preview) {
-        URL.revokeObjectURL(fileToRemove.preview);
-      }
-      return {
-        ...prev,
-        diseno: {
-          ...prev.diseno,
-          files: prev.diseno.files.filter((f) => f.id !== id),
-        },
-      };
-    });
-  }, []);
-
-  const setPersistedFiles = useCallback((files: PersistedFile[]) => {
-    setFormData((prev) => ({
-      ...prev,
-      diseno: {
-        ...prev.diseno,
-        persistedFiles: files,
       },
     }));
   }, []);
@@ -584,10 +524,6 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
         formData,
         updateOriginSheetInfo,
         updatePreparacion,
-        updateDiseno,
-        addDisenoFile,
-        removeDisenoFile,
-        setPersistedFiles,
         addPersistedFile,
         removePersistedFile,
         addUploadingFile,

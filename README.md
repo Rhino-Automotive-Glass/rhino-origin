@@ -1,37 +1,73 @@
+# Rhino Origin
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+Sistema de Formatos de Origen: the app where Rhino Automotive Glass records
+origin sheets (hojas de origen), the manufacturing spec for each glass part.
+A sheet is filled in through a step-by-step form (preparación, diseño, corte,
+barrenos, templado, pulido, serigrafía, marca, observaciones), saved, then
+verified by QA.
 
-## Getting Started
+Production: https://origin.app.rhinoautoglass.mx
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript
+- Supabase (Postgres, Auth, RLS), in the project shared by every Rhino app
+- `@rhino-automotive-glass/auth-ui` for sign-in pages, the email-link
+  callback and the session proxy
+- Vercel Blob for design files, Vercel for hosting (Node 24)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local development
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install dependencies. `@rhino-automotive-glass/auth-ui` comes from GitHub
+   Packages (see `.npmrc`), so npm needs a token with `read:packages`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   export NPM_TOKEN=$(gh auth token)   # gh auth refresh -s read:packages if needed
+   npm install
+   ```
 
-## Learn More
+2. Create `.env.local`:
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+   BLOB_READ_WRITE_TOKEN=<Vercel Blob token>   # design file uploads
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   `vercel env pull .env.local` fetches them if the project is linked.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3. `npm run dev` and open http://localhost:3000. You need an account with a
+   role, given in Rhino Access; self-signup is closed.
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Script | Does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+CI (`.github/workflows/ci.yml`) runs lint (no warnings allowed), typecheck and
+build on every pull request. Vercel builds a preview for each pull request and
+deploys `main` to production.
+
+## Roles
+
+Roles come from Rhino Access and are enforced by RLS; the UI only hides what a
+role cannot do.
+
+| Role | Can |
+| --- | --- |
+| super_admin, admin | Everything, on every sheet |
+| editor | Create sheets; edit and delete their own |
+| quality_assurance | Verify and unverify any sheet |
+| approver, viewer | Read sheets |
+| no role | Nothing |
+
+## Docs
+
+- [`docs/authentication.md`](docs/authentication.md): sign-in, proxy, roles,
+  design file ownership, sheet integrity rules
+- [`supabase/migrations/README.md`](supabase/migrations/README.md): how this
+  app's database changes are applied to the shared project

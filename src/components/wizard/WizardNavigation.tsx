@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useWizard } from "./WizardContext";
 import { useFormData, EDITING_ID_KEY, EDITING_META_KEY } from "./FormDataContext";
 import { createClient } from "@/app/lib/supabase/client";
-import { generateOriginSheetId } from "@/lib/originSheet/storage";
+import { generateOriginSheetId } from "@/lib/originSheet/id";
 import type { OriginSheet, OriginSheetMetadata } from "@/types/originSheet";
 import { ReviewModal } from "./ReviewModal";
 
