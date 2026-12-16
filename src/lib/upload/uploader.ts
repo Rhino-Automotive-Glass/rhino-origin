@@ -1,4 +1,6 @@
 import { upload } from "@vercel/blob/client";
+import { createClient } from "@/app/lib/supabase/client";
+import { userUploadPrefix } from "@/lib/upload/paths";
 import type {
   FileType,
   UploadCompleteRequest,
@@ -29,6 +31,15 @@ async function delay(ms: number): Promise<void> {
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
   const { file, fileType, onProgress, orderCode } = options;
 
+  // /api/upload only issues tokens for the signed-in user's own prefix.
+  const {
+    data: { user },
+  } = await createClient().auth.getUser();
+  if (!user) {
+    return { success: false, error: "Sesión expirada. Inicia sesión de nuevo." };
+  }
+  const pathname = `${userUploadPrefix(user.id)}${file.name}`;
+
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -36,7 +47,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
       // Step 1: Upload to Vercel Blob
       onProgress(0);
 
-      const blob = await upload(file.name, file, {
+      const blob = await upload(pathname, file, {
         access: "public",
         handleUploadUrl: "/api/upload",
         onUploadProgress: (progressEvent) => {
