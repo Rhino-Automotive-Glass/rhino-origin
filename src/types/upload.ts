@@ -13,7 +13,6 @@ export interface PersistedFile {
   file_size: number;
   content_type: string;
   file_type: FileType;
-  order_code: string | null;
   created_at: string;
 }
 
@@ -52,7 +51,6 @@ export interface UploadCompleteRequest {
   file_size: number;
   content_type: string;
   file_type: FileType;
-  order_code?: string;
 }
 
 export interface UploadCompleteResponse {

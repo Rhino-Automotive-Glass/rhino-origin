@@ -73,7 +73,6 @@ export async function POST(request: Request): Promise<NextResponse> {
         file_size: blob.size,
         content_type: blob.contentType,
         file_type: body.file_type,
-        order_code: body.order_code || null,
       })
       .select()
       .single();
@@ -94,7 +93,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       file_size: data.file_size,
       content_type: data.content_type,
       file_type: data.file_type,
-      order_code: data.order_code,
       created_at: data.created_at,
     };
 

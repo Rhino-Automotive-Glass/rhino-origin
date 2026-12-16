@@ -15,7 +15,6 @@ interface UploadOptions {
   file: File;
   fileType: FileType;
   onProgress: (progress: number) => void;
-  orderCode?: string;
 }
 
 interface UploadResult {
@@ -29,7 +28,7 @@ async function delay(ms: number): Promise<void> {
 }
 
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
-  const { file, fileType, onProgress, orderCode } = options;
+  const { file, fileType, onProgress } = options;
 
   // /api/upload only issues tokens for the signed-in user's own prefix.
   const {
@@ -68,7 +67,6 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         file_size: file.size,
         content_type: file.type || "application/octet-stream",
         file_type: fileType,
-        order_code: orderCode,
       };
 
       const response = await fetch("/api/upload/complete", {

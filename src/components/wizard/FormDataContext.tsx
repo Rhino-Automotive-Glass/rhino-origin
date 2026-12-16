@@ -238,7 +238,6 @@ function mapOriginSheetToFormData(sheet: Partial<OriginSheet>): FormData {
           file_size: a["tamaño"] ?? 0,
           content_type: "",
           file_type: a.tipo as FileType,
-          order_code: null,
           created_at: "",
         })
       ),
