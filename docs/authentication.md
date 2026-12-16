@@ -142,7 +142,8 @@ export async function createClient() {
 
 Signup is open on every Rhino app (they share one Supabase project), and new accounts start with no role until an admin assigns one in Rhino Access. "Signed in" therefore never means "allowed":
 
-- **Database:** `origin_sheets` SELECT needs `current_user_hierarchy_level() >= 10` (viewer and above); insert, update and delete need 60 (editor) or more, with QA (50) able to update and admins (80) able to delete any sheet. The read rule came from the shared migration 018 (2026-09-19); see `supabase/migrations/20260919154731_018_no_role_no_access_origin_sheets.sql`.
+- **Database:** `origin_sheets` SELECT needs `current_user_hierarchy_level() >= 10` (viewer and above). Editors (60) insert, update and delete their own sheets; admins (80) update and delete any sheet; QA (50–59) may only verify. The read rule came from the shared migration 018 (2026-09-19); see `supabase/migrations/20260919154731_018_no_role_no_access_origin_sheets.sql`.
+- **Sheet integrity:** the `guard_origin_sheet_write` trigger keeps `user_id` fixed, sets `metadata.creadoPor` to the inserting user's email and keeps it, and lets only QA and admins set `metadata.verificadoPor` (always to their own email, in an update that changes nothing else). Any other edit clears the verification. See `supabase/migrations/20261216064205_origin_sheets_update_and_verify_guard.sql`.
 - **UI:** `RoleContext` sets `noRole` when the `user_roles` lookup succeeds with no row, and `/` and `/hojas-origen` then show `NoRoleNotice` instead of the app. If the lookup itself fails, the UI stays permissive and RLS decides.
 - **API:** `/api/upload` and `/api/upload/complete` require level 60 (`getHierarchyLevel` in `src/app/lib/auth/hierarchy.ts`), so accounts without a role get no Vercel Blob upload tokens.
 
