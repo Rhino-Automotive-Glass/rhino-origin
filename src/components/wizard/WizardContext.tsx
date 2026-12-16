@@ -46,6 +46,7 @@ export function WizardProvider({ children }: { children: ReactNode }) {
       if (saved !== null) {
         const step = parseInt(saved, 10);
         if (!isNaN(step) && step >= 0 && step < WIZARD_STEPS.length) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- restore after hydration; the server has no localStorage
           setCurrentStep(step);
         }
       }

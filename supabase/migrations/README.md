@@ -1,0 +1,39 @@
+# Rhino Origin migrations
+
+Rhino Origin has no database of its own. Its tables (`origin_sheets`,
+`diseno_files`) live in the Supabase project that every Rhino app shares
+("Rhino Product Codes"), next to the other apps' tables.
+
+## How a migration is applied
+
+Do not run `supabase db push` or `supabase db reset` against the shared
+project from this repo: its migration history holds every app's migrations,
+and this folder has only Origin's.
+
+1. Create the file with `supabase migration new <name>` (14-digit version).
+2. Test it on a local Postgres loaded with the production schema snapshot
+   (`rhino-product-code-description/supabase/e2e/schema.sql`), including the
+   nightly security invariants
+   (`rhino-product-code-description/supabase/diagnostics/security-invariants.sql`).
+3. Apply it to the shared project in one transaction, and in the same
+   transaction record it in `supabase_migrations.schema_migrations` with
+   `version` = the file's version and `name` = `rhino_origin_<name>`.
+4. Copy the file to `rhino-catalog/supabase/migrations/` as
+   `<version>_rhino_origin_<name>.sql`. That folder mirrors the shared
+   history.
+
+## Versions
+
+| File | In the shared history |
+| --- | --- |
+| `20250201000000_create_diseno_files.sql` | No: applied by hand before the history was kept |
+| `20260203000000_create_origin_sheets.sql` | No: same |
+| `20260209000000_update_origin_sheets_rls.sql` | No: same |
+| `20260919145851_keep_sheets_and_files_on_user_delete.sql` | `rhino_origin_20260919_keep_sheets_and_files_on_user_delete` |
+| `20260919154731_018_no_role_no_access_origin_sheets.sql` | Part of `018_no_role_no_access` (Rhino Access) |
+| `20261216063703_diseno_files_owner_prefix.sql` | `rhino_origin_diseno_files_owner_prefix` |
+| `20261216064205_origin_sheets_update_and_verify_guard.sql` | `rhino_origin_origin_sheets_update_and_verify_guard` |
+
+The first four files were named with 8-digit dates until 2026-12-16; they
+were renamed to 14-digit versions (the recorded version where there is one).
+Comments in older files may still use the old names.

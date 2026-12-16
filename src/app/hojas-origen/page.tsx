@@ -44,6 +44,16 @@ function rowToSheet(row: OriginSheetRow): SheetWithOwner {
   } as SheetWithOwner;
 }
 
+async function fetchSheets(): Promise<SheetWithOwner[]> {
+  const { data, error } = await createClient()
+    .from("origin_sheets")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map(rowToSheet);
+}
+
 export default function HojasOrigenPage() {
   const [sheets, setSheets] = useState<SheetWithOwner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -80,25 +90,6 @@ export default function HojasOrigenPage() {
       lastSaved: new Date().toISOString(),
     }));
     router.push("/");
-  };
-
-  // Runs once on mount; isLoading starts true.
-  const loadSheets = async () => {
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("origin_sheets")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      setSheets((data ?? []).map(rowToSheet));
-    } catch (error) {
-      console.error("Error loading origin sheets:", error);
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   const handleDelete = async (id: string) => {
@@ -172,8 +163,12 @@ export default function HojasOrigenPage() {
     }
   };
 
+  // Load once on mount; isLoading starts true.
   useEffect(() => {
-    loadSheets();
+    fetchSheets()
+      .then(setSheets)
+      .catch((error) => console.error("Error loading origin sheets:", error))
+      .finally(() => setIsLoading(false));
   }, []);
 
   if (noRole) return <NoRoleNotice />;

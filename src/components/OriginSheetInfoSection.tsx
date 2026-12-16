@@ -4,22 +4,39 @@ import { useState, useEffect, useCallback } from "react";
 import { useFormData } from "./wizard/FormDataContext";
 import { ProductCodeSearch } from "./ProductCodeSearch";
 import { createClient } from "@/app/lib/supabase/client";
+import { useIsClient } from "@/lib/hooks/useIsClient";
 
 const STORAGE_KEY = "rhino-origin-sheet-info";
 const DEBOUNCE_MS = 1000;
+
+function readLastSaved(): Date | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    return saved?.lastSaved ? new Date(saved.lastSaved) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function OriginSheetInfoSection() {
   const { formData, updateOriginSheetInfo } = useFormData();
   const originSheetInfo = formData.originSheetInfo;
 
-  const [lastSaved, setLastSaved] = useState<Date | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  // Rendered only once mounted, so reading it on the client's first render
+  // does not change the hydrated markup.
+  const [lastSaved, setLastSaved] = useState<Date | null>(readLastSaved);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const mounted = useIsClient();
 
-  // Load saved data and user email on mount
+  const snapshot = JSON.stringify(originSheetInfo);
+  const hasData = Object.values(originSheetInfo).some((value) => value.trim() !== "");
+  // Saving while the debounced autosave below has not caught up.
+  const isSaving = hasData && snapshot !== savedSnapshot;
+
+  // Restore saved data and fetch the user's email on mount
   useEffect(() => {
-    setMounted(true);
     const savedData = localStorage.getItem(STORAGE_KEY);
     if (savedData) {
       try {
@@ -31,9 +48,6 @@ export function OriginSheetInfoSection() {
             descripcion: data.descripcion || "",
             claveExterna: data.claveExterna || "",
           });
-        }
-        if (parsed.lastSaved) {
-          setLastSaved(new Date(parsed.lastSaved));
         }
       } catch (e) {
         console.error("Error loading saved order info:", e);
@@ -51,33 +65,23 @@ export function OriginSheetInfoSection() {
 
   // Debounced autosave
   useEffect(() => {
-    if (!mounted) return;
-
-    const hasData = Object.values(originSheetInfo).some((value) => value.trim() !== "");
-    if (hasData) {
-      setIsSaving(true);
-    }
+    if (!mounted || !hasData) return;
 
     const timeoutId = setTimeout(() => {
-      if (hasData) {
-        const now = new Date();
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            originSheetInfo,
-            lastSaved: now.toISOString(),
-          })
-        );
-        setLastSaved(now);
-        setIsSaving(false);
-      }
+      const now = new Date();
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          originSheetInfo,
+          lastSaved: now.toISOString(),
+        })
+      );
+      setLastSaved(now);
+      setSavedSnapshot(snapshot);
     }, DEBOUNCE_MS);
 
-    return () => {
-      clearTimeout(timeoutId);
-      setIsSaving(false);
-    };
-  }, [originSheetInfo, mounted]);
+    return () => clearTimeout(timeoutId);
+  }, [originSheetInfo, snapshot, hasData, mounted]);
 
   const handleInputChange = useCallback(
     (field: "rhinoCode" | "descripcion" | "claveExterna") =>
