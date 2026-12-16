@@ -7,6 +7,7 @@ import {
   useFormData,
   useWizard,
   clearWizardDraft,
+  useEditingSheetId,
   ProgressBar,
   WizardNavigation,
   WizardContent,
@@ -52,6 +53,8 @@ function LimpiarButton() {
 
 function HomeContent() {
   const { permissions, isLoading } = useRole();
+  // Saving updates this sheet instead of creating one; "Limpiar" cancels.
+  const editingId = useEditingSheetId();
 
   // Only block if role is fully resolved AND user explicitly lacks permission
   // While loading or if permissions are null (query failed), show the wizard
@@ -97,7 +100,7 @@ function HomeContent() {
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-              Crear Hoja de Origen
+              {editingId ? "Editar Hoja de Origen" : "Crear Hoja de Origen"}
             </h2>
             <div className="flex items-center gap-2">
               <LimpiarButton />

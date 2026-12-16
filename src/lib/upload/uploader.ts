@@ -114,7 +114,10 @@ export async function deleteFile(fileId: string): Promise<{ success: boolean; er
       method: "DELETE",
     });
 
-    if (!response.ok) {
+    // 404: no file of the user's to delete (already gone, or uploaded by
+    // someone else for the sheet being edited). Removing it from the form is
+    // still right.
+    if (!response.ok && response.status !== 404) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.error || "Failed to delete file");
     }
@@ -124,25 +127,6 @@ export async function deleteFile(fileId: string): Promise<{ success: boolean; er
     return {
       success: false,
       error: error instanceof Error ? error.message : "Delete failed",
-    };
-  }
-}
-
-export async function listFiles(): Promise<{ files: PersistedFile[]; error?: string }> {
-  try {
-    const response = await fetch("/api/upload/list");
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || "Failed to list files");
-    }
-
-    const data: { files: PersistedFile[] } = await response.json();
-    return { files: data.files };
-  } catch (error) {
-    return {
-      files: [],
-      error: error instanceof Error ? error.message : "Failed to load files",
     };
   }
 }

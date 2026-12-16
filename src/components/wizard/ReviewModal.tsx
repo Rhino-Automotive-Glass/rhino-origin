@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
-import { EDITING_ID_KEY } from "./FormDataContext";
+import { EDITING_ID_KEY, clearWizardDraft } from "./FormDataContext";
 import { SheetSummary } from "./SheetSummary";
 import type { OriginSheet } from "@/types/originSheet";
 
@@ -34,7 +34,7 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
       const editingId = localStorage.getItem(EDITING_ID_KEY);
 
       if (editingId) {
-        const { error: updateError } = await supabase
+        const { data: updated, error: updateError } = await supabase
           .from("origin_sheets")
           .update({
             rhino_code: InformacionOrigen.rhinoCode,
@@ -43,10 +43,17 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
             data: sheetData,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", editingId);
+          .eq("id", editingId)
+          .select("id");
 
         if (updateError) throw updateError;
-        localStorage.removeItem(EDITING_ID_KEY);
+        // RLS turns a forbidden update into zero rows, not an error. Stop
+        // here so the draft is kept instead of being cleared as if saved.
+        if (!updated || updated.length === 0) {
+          throw new Error(
+            "No se guardó: la hoja ya no existe o no tienes permiso para editarla."
+          );
+        }
       } else {
         const { error: insertError } = await supabase
           .from("origin_sheets")
@@ -62,6 +69,9 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
         if (insertError) throw insertError;
       }
 
+      // Saved: drop the draft and the edit state, so returning to the form
+      // starts a new sheet instead of showing (and re-saving) this one.
+      clearWizardDraft();
       router.push("/hojas-origen");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al guardar");

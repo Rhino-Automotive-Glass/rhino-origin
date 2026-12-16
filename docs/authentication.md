@@ -154,7 +154,8 @@ Design files are public Vercel Blob objects under their uploader's prefix, `dise
 - `/api/upload` issues upload tokens only for the caller's own prefix, with `addRandomSuffix`, so URLs cannot be guessed and same-named files do not collide.
 - `/api/upload/complete` records a file only if its pathname is under the caller's prefix, and takes the URL, size and content type from the Blob store (`head`), not from the request.
 - `diseno_files` INSERT and DELETE need level 60; the `diseno_files_blob_pathname_owner_prefix` check makes every new row's pathname sit under its `user_id` (`supabase/migrations/20261216063703_diseno_files_owner_prefix.sql`).
-- `DELETE /api/upload/[id]` deletes the row first, then the blob by pathname, and only when the pathname is under the row's uploader prefix. Rows from before the prefix (blobs at the store root) and orphaned rows lose only their row; their blobs stay.
+- A sheet's files are the ones in its `data.Diseno.archivos`. The design step shows only those (the sheet being edited, or this draft's uploads), never the user's other uploads.
+- `DELETE /api/upload/[id]` keeps any file a saved sheet links to (row and blob), so removing a file from the sheet being edited does not break that or any other sheet. Otherwise it deletes the row first, then the blob by pathname, and only when the pathname is under the row's uploader prefix. Rows from before the prefix (blobs at the store root) and orphaned rows lose only their row; their blobs stay.
 
 ## Cross-Origin API Calls
 

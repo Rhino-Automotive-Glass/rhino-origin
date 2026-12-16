@@ -4,7 +4,13 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
-import { EDITING_SHEET_KEY, EDITING_ID_KEY, SheetSummary } from "@/components/wizard";
+import {
+  EDITING_SHEET_KEY,
+  EDITING_ID_KEY,
+  EDITING_META_KEY,
+  SheetSummary,
+  startNewSheet,
+} from "@/components/wizard";
 import type { OriginSheet } from "@/types/originSheet";
 import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
@@ -16,12 +22,35 @@ interface SheetWithOwner extends OriginSheet {
   user_id: string | null;
 }
 
+interface OriginSheetRow {
+  id: string;
+  user_id: string | null;
+  rhino_code: string | null;
+  descripcion: string | null;
+  clave_externa: string | null;
+  data: Record<string, unknown>;
+}
+
+function rowToSheet(row: OriginSheetRow): SheetWithOwner {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    InformacionOrigen: {
+      rhinoCode: row.rhino_code,
+      descripcion: row.descripcion,
+      claveExterna: row.clave_externa,
+    },
+    ...row.data,
+  } as SheetWithOwner;
+}
+
 export default function HojasOrigenPage() {
   const [sheets, setSheets] = useState<SheetWithOwner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [verificandoId, setVerificandoId] = useState<string | null>(null);
   const [viewingSheet, setViewingSheet] = useState<SheetWithOwner | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
   const { user, permissions, noRole, isLoading: roleLoading } = useRole();
 
@@ -41,6 +70,7 @@ export default function HojasOrigenPage() {
     if (!confirm("Editar esta hoja de origen reemplazará cualquier información que hayas ingresado actualmente en el formulario. ¿Deseas continuar?")) return;
     localStorage.setItem(EDITING_SHEET_KEY, JSON.stringify(sheet));
     localStorage.setItem(EDITING_ID_KEY, sheet.id);
+    localStorage.setItem(EDITING_META_KEY, JSON.stringify(sheet.metadata));
     localStorage.setItem("rhino-origin-sheet-info", JSON.stringify({
       originSheetInfo: {
         rhinoCode: sheet.InformacionOrigen.rhinoCode || "",
@@ -52,12 +82,8 @@ export default function HojasOrigenPage() {
     router.push("/");
   };
 
-  useEffect(() => {
-    loadSheets();
-  }, []);
-
+  // Runs once on mount; isLoading starts true.
   const loadSheets = async () => {
-    setIsLoading(true);
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -67,18 +93,7 @@ export default function HojasOrigenPage() {
 
       if (error) throw error;
 
-      const reconstructed = (data ?? []).map((row) => ({
-        id: row.id,
-        user_id: row.user_id,
-        InformacionOrigen: {
-          rhinoCode: row.rhino_code,
-          descripcion: row.descripcion,
-          claveExterna: row.clave_externa,
-        },
-        ...row.data,
-      })) as SheetWithOwner[];
-
-      setSheets(reconstructed);
+      setSheets((data ?? []).map(rowToSheet));
     } catch (error) {
       console.error("Error loading origin sheets:", error);
     } finally {
@@ -90,90 +105,76 @@ export default function HojasOrigenPage() {
     if (!confirm("¿Estás seguro de eliminar esta hoja de origen?")) return;
 
     setDeletingId(id);
+    setActionError(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase
+      const { data: deleted, error } = await supabase
         .from("origin_sheets")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select("id");
 
       if (error) throw error;
+      // RLS turns a forbidden delete into zero rows, not an error.
+      if (!deleted || deleted.length === 0) throw new Error("No rows deleted");
 
       setSheets((prev) => prev.filter((s) => s.id !== id));
     } catch (error) {
       console.error("Error deleting origin sheet:", error);
+      setActionError("No se pudo eliminar la hoja de origen. Recarga la página e inténtalo de nuevo.");
     } finally {
       setDeletingId(null);
     }
   };
 
-  const handleVerificar = async (sheet: SheetWithOwner) => {
+  // Verify or unverify from the sheet as it is now in the database, changing
+  // only metadata.verificadoPor. Writing back the copy loaded with the list
+  // would undo any edit saved since; the database rejects that, and sets the
+  // verifier to the signed-in user whatever is sent.
+  const setVerification = async (sheet: SheetWithOwner, verified: boolean) => {
     setVerificandoId(sheet.id);
+    setActionError(null);
     try {
       const supabase = createClient();
-      const { id, user_id, InformacionOrigen, ...sheetData } = sheet;
-      const updatedData = {
-        ...sheetData,
-        metadata: {
-          ...sheetData.metadata,
-          verificadoPor: user?.email ?? null,
-        },
-      };
-
-      const { error } = await supabase
+      const { data: current, error: readError } = await supabase
         .from("origin_sheets")
-        .update({ data: updatedData, updated_at: new Date().toISOString() })
-        .eq("id", id);
+        .select("data")
+        .eq("id", sheet.id)
+        .single();
+
+      if (readError) throw readError;
+
+      const { data: updated, error } = await supabase
+        .from("origin_sheets")
+        .update({
+          data: {
+            ...current.data,
+            metadata: {
+              ...current.data?.metadata,
+              verificadoPor: verified ? user?.email ?? null : null,
+            },
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", sheet.id)
+        .select("*")
+        .single();
 
       if (error) throw error;
 
-      setSheets((prev) =>
-        prev.map((s) =>
-          s.id === id
-            ? { ...s, metadata: { ...s.metadata, verificadoPor: user?.email ?? null } }
-            : s
-        )
-      );
+      const fresh = rowToSheet(updated);
+      setSheets((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
     } catch (error) {
       console.error("Error updating verificado por:", error);
+      setActionError("No se pudo actualizar la verificación. Recarga la página e inténtalo de nuevo.");
     } finally {
       setVerificandoId(null);
     }
   };
 
-  const handleUnverificar = async (sheet: SheetWithOwner) => {
-    setVerificandoId(sheet.id);
-    try {
-      const supabase = createClient();
-      const { id, user_id, InformacionOrigen, ...sheetData } = sheet;
-      const updatedData = {
-        ...sheetData,
-        metadata: {
-          ...sheetData.metadata,
-          verificadoPor: null,
-        },
-      };
-
-      const { error } = await supabase
-        .from("origin_sheets")
-        .update({ data: updatedData, updated_at: new Date().toISOString() })
-        .eq("id", id);
-
-      if (error) throw error;
-
-      setSheets((prev) =>
-        prev.map((s) =>
-          s.id === id
-            ? { ...s, metadata: { ...s.metadata, verificadoPor: null } }
-            : s
-        )
-      );
-    } catch (error) {
-      console.error("Error removing verificado por:", error);
-    } finally {
-      setVerificandoId(null);
-    }
-  };
+  useEffect(() => {
+    loadSheets();
+  }, []);
 
   if (noRole) return <NoRoleNotice />;
 
@@ -196,6 +197,7 @@ export default function HojasOrigenPage() {
           {(!roleResolved || permissions?.canCreateSheets) && (
             <Link
               href="/"
+              onClick={startNewSheet}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >
               <svg
@@ -215,6 +217,12 @@ export default function HojasOrigenPage() {
             </Link>
           )}
         </div>
+
+        {actionError && (
+          <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+            <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
@@ -264,6 +272,7 @@ export default function HojasOrigenPage() {
             {(!roleResolved || permissions?.canCreateSheets) && (
               <Link
                 href="/"
+                onClick={startNewSheet}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               >
                 <svg
@@ -353,7 +362,7 @@ export default function HojasOrigenPage() {
                               <input
                                 type="checkbox"
                                 checked
-                                onChange={() => handleUnverificar(sheet)}
+                                onChange={() => setVerification(sheet, false)}
                                 disabled={verificandoId === sheet.id}
                                 className="w-4 h-4 accent-blue-600"
                               />
@@ -364,7 +373,7 @@ export default function HojasOrigenPage() {
                               <input
                                 type="checkbox"
                                 checked={false}
-                                onChange={() => handleVerificar(sheet)}
+                                onChange={() => setVerification(sheet, true)}
                                 disabled={verificandoId === sheet.id}
                                 className="w-4 h-4 accent-blue-600"
                               />

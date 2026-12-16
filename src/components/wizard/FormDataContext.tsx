@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, ReactNode } from "react";
 import type {
   FileType,
   UploadStatus,
@@ -144,6 +144,10 @@ const STEP_STORAGE_KEY = "rhino-origin-wizard-step";
 const HEADER_STORAGE_KEY = "rhino-origin-sheet-info";
 export const EDITING_SHEET_KEY = "rhino-origin-editing-sheet";
 export const EDITING_ID_KEY = "rhino-origin-editing-id";
+/** metadata of the sheet being edited: its creator and creation date stay. */
+export const EDITING_META_KEY = "rhino-origin-editing-meta";
+
+const EDITING_CHANGE_EVENT = "rhino-origin-editing-change";
 
 export function clearWizardDraft() {
   if (typeof window !== "undefined") {
@@ -152,7 +156,38 @@ export function clearWizardDraft() {
     localStorage.removeItem(HEADER_STORAGE_KEY);
     localStorage.removeItem(EDITING_SHEET_KEY);
     localStorage.removeItem(EDITING_ID_KEY);
+    localStorage.removeItem(EDITING_META_KEY);
+    window.dispatchEvent(new Event(EDITING_CHANGE_EVENT));
   }
+}
+
+/**
+ * Clears a pending edit before a new sheet is started, so the new sheet is
+ * not saved over the one that was being edited. A draft of a new sheet is
+ * kept.
+ */
+export function startNewSheet() {
+  if (typeof window !== "undefined" && localStorage.getItem(EDITING_ID_KEY)) {
+    clearWizardDraft();
+  }
+}
+
+function subscribeEditing(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(EDITING_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(EDITING_CHANGE_EVENT, onChange);
+  };
+}
+
+/** Id of the saved sheet the wizard is editing, or null for a new sheet. */
+export function useEditingSheetId(): string | null {
+  return useSyncExternalStore(
+    subscribeEditing,
+    () => localStorage.getItem(EDITING_ID_KEY),
+    () => null
+  );
 }
 
 // Maps a saved OriginSheet back into the shape FormDataContext expects
@@ -207,6 +242,25 @@ function mapOriginSheetToFormData(sheet: Record<string, any>) {
     },
     observaciones: {
       notas: sheet.Observaciones?.notas || "",
+    },
+    // The sheet's own files. Without this, editing a sheet replaced its files
+    // with whatever the design step loaded.
+    diseno: {
+      files: [],
+      persistedFiles: (sheet.Diseno?.archivos || []).map(
+        (a: { id: string; url?: string; nombre?: string; "tamaño"?: number; tipo: FileType }): PersistedFile => ({
+          id: a.id,
+          blob_url: a.url || "",
+          blob_pathname: "",
+          filename: a.nombre || "",
+          file_size: a["tamaño"] ?? 0,
+          content_type: "",
+          file_type: a.tipo,
+          order_code: null,
+          created_at: "",
+        })
+      ),
+      uploadingFiles: [],
     },
   };
 }
