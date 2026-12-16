@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
 import { EDITING_ID_KEY, clearWizardDraft } from "./FormDataContext";
 import { SheetSummary } from "./SheetSummary";
 import type { OriginSheet } from "@/types/originSheet";
+import { useIsClient } from "@/lib/hooks/useIsClient";
 
 interface ReviewModalProps {
   originSheet: OriginSheet;
@@ -14,14 +15,10 @@ interface ReviewModalProps {
 }
 
 export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  const isClient = useIsClient();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-
-  useEffect(() => {
-    setPortalContainer(document.body);
-  }, []);
 
   const handleGuardar = async () => {
     setIsSaving(true);
@@ -80,7 +77,7 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
     }
   };
 
-  if (!portalContainer) return null;
+  if (!isClient) return null;
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
@@ -163,6 +160,6 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
 
       </div>
     </div>,
-    portalContainer
+    document.body
   );
 }

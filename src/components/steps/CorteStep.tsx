@@ -13,7 +13,7 @@ export function CorteStep() {
     const y = parseFloat(ejeY) || 0;
     const calculatedArea = (x * y) / 1000000; // Assuming input is in millimeters
     updateCorte({ area: calculatedArea.toFixed(4) });
-  }, [ejeX, ejeY]);
+  }, [ejeX, ejeY, updateCorte]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { id, value } = e.target;

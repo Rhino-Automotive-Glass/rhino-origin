@@ -24,27 +24,6 @@ export function PreparacionStep() {
     }
     updatePreparacion(updates);
   };
-  
-  const getEspesorDisplayValue = () => {
-    if (espesores.length === 0) return null;
-    return espesores.map(e => {
-      if (e === 'otro') {
-        return espesorCustom ? `${espesorCustom}mm (Otro)` : 'Otro';
-      }
-      return `${e}mm`;
-    }).join(', ');
-  };
-
-  const getOrigenDisplayValue = () => {
-    if (!origen) return null;
-    if (origen === "otro") {
-      return origenCustom || null;
-    }
-    return origen.charAt(0).toUpperCase() + origen.slice(1);
-  };
-
-  const espesorDisplayValue = getEspesorDisplayValue();
-  const origenDisplayValue = getOrigenDisplayValue();
 
   return (
     <StepContainer

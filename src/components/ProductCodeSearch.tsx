@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 
 interface ProductResult {
   id: string;
@@ -29,6 +29,7 @@ export function ProductCodeSearch({
   const [error, setError] = useState<string | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
 
+  const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -56,15 +57,8 @@ export function ProductCodeSearch({
       return;
     }
 
-    if (value.length < MIN_CHARS) {
-      setResults([]);
-      setIsOpen(false);
-      setError(null);
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
+    // Short input was handled in handleInputChange.
+    if (value.length < MIN_CHARS) return;
 
     const timeoutId = setTimeout(async () => {
       // Cancel previous request
@@ -72,12 +66,13 @@ export function ProductCodeSearch({
         abortControllerRef.current.abort();
       }
 
-      abortControllerRef.current = new AbortController();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       try {
         const response = await fetch(
           `/api/products/search?q=${encodeURIComponent(value)}&limit=20`,
-          { signal: abortControllerRef.current.signal }
+          { signal: controller.signal }
         );
 
         if (!response.ok) {
@@ -95,7 +90,10 @@ export function ProductCodeSearch({
         setError(err instanceof Error ? err.message : "Error desconocido");
         setResults([]);
       } finally {
-        setIsLoading(false);
+        // A newer search may have started; it clears loading itself.
+        if (abortControllerRef.current === controller) {
+          setIsLoading(false);
+        }
       }
     }, DEBOUNCE_MS);
 
@@ -110,7 +108,18 @@ export function ProductCodeSearch({
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       hasUserTypedRef.current = true;
-      onChange(e.target.value);
+      const next = e.target.value;
+      onChange(next);
+
+      // The search itself runs debounced in the effect above.
+      setError(null);
+      if (next.length < MIN_CHARS) {
+        setResults([]);
+        setIsOpen(false);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+      }
     },
     [onChange]
   );
@@ -178,6 +187,8 @@ export function ProductCodeSearch({
           className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
           placeholder={placeholder}
           autoComplete="off"
+          role="combobox"
+          aria-controls={listboxId}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           aria-autocomplete="list"
@@ -221,7 +232,7 @@ export function ProductCodeSearch({
               No se encontraron resultados para &quot;{value}&quot;
             </div>
           ) : (
-            <ul role="listbox">
+            <ul id={listboxId} role="listbox">
               {results.map((product, index) => (
                 <li
                   key={product.id}

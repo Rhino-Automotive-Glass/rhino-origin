@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { StepContainer } from "./StepContainer";
 import { useFormData } from "../wizard";
+import { useIsClient } from "@/lib/hooks/useIsClient";
 
 interface Barreno {
   x: string;
@@ -18,11 +19,7 @@ export function BarrenosStep() {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [tempBarrenos, setTempBarrenos] = useState<Barreno[]>([]);
   const [hasBeenEdited, setHasBeenEdited] = useState(false);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    setPortalContainer(document.body);
-  }, []);
+  const isClient = useIsClient();
 
   const handleAplicaChange = (newAplicaState: boolean) => {
     if (!newAplicaState) {
@@ -194,7 +191,7 @@ export function BarrenosStep() {
         )}
 
         {/* Edit Modal */}
-        {isEditModalOpen && portalContainer && createPortal(
+        {isEditModalOpen && isClient && createPortal(
           <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
             <div
               className="absolute inset-0 bg-black/50"
@@ -296,11 +293,11 @@ export function BarrenosStep() {
               </div>
             </div>
           </div>,
-          portalContainer
+          document.body
         )}
 
         {/* View Modal */}
-        {isViewModalOpen && portalContainer && createPortal(
+        {isViewModalOpen && isClient && createPortal(
           <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
             <div
               className="absolute inset-0 bg-black/50"
@@ -384,7 +381,7 @@ export function BarrenosStep() {
               </div>
             </div>
           </div>,
-          portalContainer
+          document.body
         )}
       </div>
     </StepContainer>

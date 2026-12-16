@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useEffect, useSyncExternalStore, ReactNode } from "react";
+import { useIsClient } from "@/lib/hooks/useIsClient";
 
 type Theme = "light" | "dark";
 
@@ -16,31 +17,37 @@ const ThemeContext = createContext<ThemeContextType>({
   mounted: false,
 });
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
-  const [mounted, setMounted] = useState(false);
+const THEME_KEY = "rhino-theme";
+const THEME_CHANGE_EVENT = "rhino-theme-change";
 
-  useEffect(() => {
-    setMounted(true);
-    const savedTheme = localStorage.getItem("rhino-theme") as Theme | null;
-    if (savedTheme) {
-      setTheme(savedTheme);
-    }
-  }, []);
+// The saved theme is read from localStorage as an external store; dark until
+// the user picks light.
+function readTheme(): Theme {
+  return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+}
+
+function subscribeTheme(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+  };
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "dark" as Theme);
+  const mounted = useIsClient();
 
   useEffect(() => {
     if (mounted) {
-      localStorage.setItem("rhino-theme", theme);
-      if (theme === "dark") {
-        document.documentElement.classList.add("dark");
-      } else {
-        document.documentElement.classList.remove("dark");
-      }
+      document.documentElement.classList.toggle("dark", theme === "dark");
     }
   }, [theme, mounted]);
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    localStorage.setItem(THEME_KEY, theme === "light" ? "dark" : "light");
+    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
   };
 
   return (
