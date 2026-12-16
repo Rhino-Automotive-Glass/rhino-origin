@@ -33,6 +33,7 @@ and this folder has only Origin's.
 | `20260919154731_018_no_role_no_access_origin_sheets.sql` | Part of `018_no_role_no_access` (Rhino Access) |
 | `20261216063703_diseno_files_owner_prefix.sql` | `rhino_origin_diseno_files_owner_prefix` |
 | `20261216064205_origin_sheets_update_and_verify_guard.sql` | `rhino_origin_origin_sheets_update_and_verify_guard` |
+| `20261216155249_drop_diseno_files_order_code.sql` | `rhino_origin_drop_diseno_files_order_code` |
 
 The first four files were named with 8-digit dates until 2026-12-16; they
 were renamed to 14-digit versions (the recorded version where there is one).
