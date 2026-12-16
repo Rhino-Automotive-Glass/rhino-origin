@@ -1,6 +1,27 @@
 import type { NextConfig } from "next";
 
+// Sent with every response. No page may be framed (another site could
+// otherwise overlay it and trick a signed-in user into clicking verify or
+// delete); no app embeds Rhino Origin. HSTS is set by Vercel.
+const securityHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+  },
+];
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
+
   // The old rhino-origin.vercel.app address sends every page to the same path on
   // origin.app.rhinoautoglass.mx, in the shared zone where one sign-in
   // covers every Rhino app. /api/* stays served here: a CORS preflight cannot
