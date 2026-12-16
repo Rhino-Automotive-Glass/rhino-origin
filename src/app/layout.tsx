@@ -4,7 +4,6 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme";
 import { RoleProvider } from "@/contexts/RoleContext";
 import { Analytics } from '@vercel/analytics/next';
-import { DisableZoom } from "@/components/DisableZoom";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,11 +20,11 @@ export const metadata: Metadata = {
   description: "Sistema de generación de órdenes para la fabricación de vidrio automotriz",
 };
 
+// Zoom stays available (WCAG 1.4.4). Fields don't trigger iOS focus zoom
+// because they are 16px on touch screens (globals.css).
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({
@@ -38,7 +37,6 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <DisableZoom />
         <ThemeProvider>
           <RoleProvider>
             {children}
