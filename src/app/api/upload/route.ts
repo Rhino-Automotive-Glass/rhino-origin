@@ -4,6 +4,10 @@ import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 import { isUserUploadPathname } from "@/lib/upload/paths";
 
+// A reason the caller may see. Any other error (Blob service, bugs) is logged
+// and answered with a generic message, never its own text.
+class UploadRejected extends Error {}
+
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const body = (await request.json()) as HandleUploadBody;
@@ -33,7 +37,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         // Tokens only for the caller's own diseno/<user id>/ prefix, so a
         // blob's pathname always names its uploader.
         if (!isUserUploadPathname(pathname, user.id)) {
-          throw new Error("Invalid upload path");
+          throw new UploadRejected("Invalid upload path");
         }
 
         // Validate file extension
@@ -51,7 +55,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         ];
 
         if (!allowedExtensions.includes(extension)) {
-          throw new Error("File type not allowed");
+          throw new UploadRejected("File type not allowed");
         }
 
         return {
@@ -87,10 +91,14 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     return NextResponse.json(jsonResponse);
   } catch (error) {
+    if (error instanceof UploadRejected) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (error instanceof SyntaxError) {
+      // request.json() on a body that is not JSON
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
     console.error("Upload error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Upload failed" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

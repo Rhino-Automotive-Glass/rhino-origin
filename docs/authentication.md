@@ -188,29 +188,38 @@ Rhino Origin calls external APIs (e.g., rhino-product-code-description) using Be
 
 ### Example: Product Search API
 
+`src/app/api/products/search/route.ts` forwards the user's access token. It
+verifies the token with `getClaims()` first: `getSession()` alone only reads
+the cookie, without checking the signature or expiry.
+
 ```typescript
-// src/app/api/products/search/route.ts
-export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { session } } = await supabase.auth.getSession()
+const { data: { session } } = await supabase.auth.getSession()
+const accessToken = session?.access_token
+const { data: verified, error } = accessToken
+  ? await supabase.auth.getClaims(accessToken)
+  : { data: null, error: null }
 
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  // Call external API with Bearer token
-  const response = await fetch(
-    `https://external-api.vercel.app/api/products/search?q=${query}`,
-    {
-      headers: {
-        'Authorization': `Bearer ${session.access_token}`,
-      },
-    }
-  )
-
-  return NextResponse.json(await response.json())
+if (!accessToken || error || !verified?.claims) {
+  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 }
+
+const upstream = new URL('https://code.app.rhinoautoglass.mx/api/products/search')
+upstream.searchParams.set('q', q)                 // trimmed, at most 100 characters
+upstream.searchParams.set('limit', String(limit)) // 1 to 50, default 20
+
+const response = await fetch(upstream, {
+  headers: { Authorization: `Bearer ${accessToken}` },
+  signal: AbortSignal.timeout(10_000),
+})
 ```
+
+## Security headers
+
+`next.config.ts` sends these with every response:
+
+- `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'` and `X-Frame-Options: DENY`: no site can show the app in a frame, so no one can overlay it and trick a signed-in user into clicking verify or delete. No Rhino app embeds Origin; if one ever needs to, list its origin in `frame-ancestors`.
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and a `Permissions-Policy` that turns off camera, microphone and location.
+- HSTS comes from Vercel.
 
 ## Adding Authentication to New Routes
 
