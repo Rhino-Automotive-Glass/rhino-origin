@@ -11,10 +11,12 @@ project from this repo: its migration history holds every app's migrations,
 and this folder has only Origin's.
 
 1. Create the file with `supabase migration new <name>` (14-digit version).
-2. Test it on a local Postgres loaded with the production schema snapshot
-   (`rhino-product-code-description/supabase/e2e/schema.sql`), including the
-   nightly security invariants
-   (`rhino-product-code-description/supabase/diagnostics/security-invariants.sql`).
+2. Test it on the local e2e database: `npm run e2e:db` loads the production
+   snapshot and applies every migration not listed in
+   `supabase/e2e/migrations-in-baseline.txt` (so the new one too), then checks
+   the security invariants; `npm run test:e2e` runs the signed-in flows on top.
+   CI does both on every pull request (job `e2e`). Do not add the new file to
+   `migrations-in-baseline.txt`.
 3. Apply it to the shared project in one transaction, and in the same
    transaction record it in `supabase_migrations.schema_migrations` with
    `version` = the file's version and `name` = `rhino_origin_<name>`.

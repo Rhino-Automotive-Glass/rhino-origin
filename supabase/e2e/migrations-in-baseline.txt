@@ -1,0 +1,20 @@
+# Origin migrations already contained in the e2e baseline: the production
+# snapshot rhino-product-code-description/supabase/e2e/schema.sql, at the
+# commit .github/workflows/ci.yml pins (E2E_BASELINE_REF).
+#
+# scripts/e2e-db.sh applies every file in supabase/migrations/ that is NOT
+# listed here on top of that snapshot, so a new migration runs in CI before
+# it runs in production. Do not add a new migration here; add it only when
+# the pinned snapshot is moved to a backup that already contains it.
+#
+# Verified against the snapshot regenerated from backup_2026-12-17_193907.
+20250201000000_create_diseno_files.sql
+20260203000000_create_origin_sheets.sql
+20260209000000_update_origin_sheets_rls.sql
+20260919145851_keep_sheets_and_files_on_user_delete.sql
+20260919154731_018_no_role_no_access_origin_sheets.sql
+20261216063703_diseno_files_owner_prefix.sql
+20261216064205_origin_sheets_update_and_verify_guard.sql
+20261216155249_drop_diseno_files_order_code.sql
+20261217185957_origin_sheets_rls_initplan.sql
+20261217193329_merge_permissive_policies.sql

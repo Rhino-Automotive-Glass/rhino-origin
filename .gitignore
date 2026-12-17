@@ -42,3 +42,11 @@ next-env.d.ts
 
 # supabase cli state
 supabase/.temp/
+
+# e2e (Playwright, local Supabase)
+/supabase/.branches/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.auth/
+/.e2e-baseline/

@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // e2e: the snapshot checkout (CI) and Playwright output.
+    ".e2e-baseline/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);
 
