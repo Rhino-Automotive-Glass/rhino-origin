@@ -49,13 +49,35 @@ Production: https://origin.app.rhinoautoglass.mx
 | `npm run typecheck` | `tsc --noEmit` |
 
 CI (`.github/workflows/ci.yml`) runs `npm audit` (fails on high and critical),
-lint (no warnings allowed), typecheck and build on every pull request; `main`
-only accepts changes whose `check` job passed. Vercel builds a preview for each
+lint (no warnings allowed), typecheck and build on every pull request (job
+`check`), and the end-to-end tests (job `e2e`, below); `main` only accepts
+changes whose required jobs passed. Vercel builds a preview for each
 pull request and deploys `main` to production.
 
 Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday:
 one grouped pull request for minor and patch updates, one per major update.
 `@supabase/ssr` is left out: raise it together with `auth-ui`.
+
+## End-to-end tests
+
+Playwright tests in `e2e/` sign in as each role and use the app the way people
+do: create, edit and delete sheets, verify them as QA, read-only access, file
+cleanup when sheets are deleted or edited, the login page and the security
+headers. Uploads to Vercel Blob are not covered (they need the real store).
+
+They run against a throwaway **local** Supabase in Docker, never the shared
+project:
+
+1. `npm run e2e:db` starts it (ports 545xx) and loads the production snapshot
+   from [rhino-product-code-description](https://github.com/Rhino-Automotive-Glass/rhino-product-code-description)
+   (`supabase/e2e/schema.sql`), then every Origin migration the snapshot does not
+   contain yet (`supabase/e2e/migrations-in-baseline.txt`), then the test users
+   (`supabase/e2e/seed.sql`, one per role, password `e2e-local-password`), and
+   checks the security invariants. It expects a checkout of that repository at
+   `../rhino-product-code-description`, or `E2E_BASELINE_DIR`.
+2. `npm run test:e2e` builds the app against it and runs the tests on port 3200.
+
+Needs Docker, the Supabase CLI and `psql`. Stop the stack with `supabase stop`.
 
 ## Roles
 

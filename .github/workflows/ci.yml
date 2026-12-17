@@ -51,3 +51,69 @@ jobs:
           # The build reads these but makes no calls with them.
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+
+  # Signed-in flows against a throwaway local Supabase in Docker: the
+  # production snapshot, Origin's migrations it does not contain yet, and one
+  # test user per role (scripts/e2e-db.sh). Never the shared project; no
+  # secrets needed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # rhino-product-code-description (public) holds the production snapshot,
+      # the migration runner and the security invariants. Move this pin when
+      # the snapshot is regenerated, together with
+      # supabase/e2e/migrations-in-baseline.txt.
+      E2E_BASELINE_REF: 225234b4ae07394c63b87c31b4418d40b7540517
+      E2E_BASELINE_DIR: .e2e-baseline
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check out the production snapshot
+        uses: actions/checkout@v5
+        with:
+          repository: Rhino-Automotive-Glass/rhino-product-code-description
+          ref: ${{ env.E2E_BASELINE_REF }}
+          path: .e2e-baseline
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Pinned: resolving "latest" hits GitHub's API rate limit now and then.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+
+      - name: Start local Supabase and load the snapshot, migrations and test users
+        run: npm run e2e:db
+
+      - name: Run Playwright tests
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+      - name: Stop local Supabase
+        if: ${{ always() }}
+        run: supabase stop --no-backup
