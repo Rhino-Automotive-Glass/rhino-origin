@@ -19,7 +19,7 @@ jobs:
       packages: read
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -71,10 +71,10 @@ jobs:
       E2E_BASELINE_DIR: .e2e-baseline
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Check out the production snapshot
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: Rhino-Automotive-Glass/rhino-product-code-description
           ref: ${{ env.E2E_BASELINE_REF }}
