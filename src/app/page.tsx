@@ -12,17 +12,21 @@ import {
   WizardNavigation,
   WizardContent,
 } from "@/components/wizard";
+import { discardFiles } from "@/lib/upload/discard";
 import { OriginSheetInfoSection } from "@/components/OriginSheetInfoSection";
 import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
 import NoRoleNotice from "@/components/NoRoleNotice";
 
 function LimpiarButton() {
-  const { resetForm } = useFormData();
+  const { formData, resetForm } = useFormData();
   const { goToStep } = useWizard();
 
   const handleLimpiar = () => {
     if (!confirm("¿Estás seguro de limpiar todos los datos? Esta acción no se puede deshacer.")) return;
+    // Files uploaded for this draft go too; when editing a saved sheet, its
+    // own files stay (the delete route keeps files a saved sheet links to).
+    discardFiles(formData.diseno.persistedFiles.map((f) => f.id));
     clearWizardDraft();
     resetForm();
     goToStep(0);

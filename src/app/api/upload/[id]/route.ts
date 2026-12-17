@@ -57,8 +57,8 @@ export async function DELETE(
       return NextResponse.json({ success: true, kept: true });
     }
 
-    // Delete the row first (RLS: the uploader, or an admin for an orphaned
-    // file) and read back what was deleted. No row means no permission or no
+    // Delete the row first (RLS: the uploader if editor or above, or an
+    // admin) and read back what was deleted. No row means no permission or no
     // such file; the blob is not touched.
     const { data: file, error: deleteError } = await supabase
       .from("diseno_files")

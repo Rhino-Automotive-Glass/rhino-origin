@@ -16,6 +16,7 @@ import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
 import NoRoleNotice from "@/components/NoRoleNotice";
 import { createPortal } from "react-dom";
+import { discardFiles } from "@/lib/upload/discard";
 
 interface SheetWithOwner extends OriginSheet {
   /** null once the creator's account has been deleted (sheet is kept). */
@@ -109,6 +110,9 @@ export default function HojasOrigenPage() {
       // RLS turns a forbidden delete into zero rows, not an error.
       if (!deleted || deleted.length === 0) throw new Error("No rows deleted");
 
+      // The sheet's files go too, unless another sheet links to them.
+      const deletedSheet = sheets.find((s) => s.id === id);
+      discardFiles(deletedSheet?.Diseno?.archivos?.map((a) => a.id) ?? []);
       setSheets((prev) => prev.filter((s) => s.id !== id));
     } catch (error) {
       console.error("Error deleting origin sheet:", error);
