@@ -8,6 +8,7 @@ import { EDITING_ID_KEY, clearWizardDraft } from "./FormDataContext";
 import { SheetSummary } from "./SheetSummary";
 import type { OriginSheet } from "@/types/originSheet";
 import { useIsClient } from "@/lib/hooks/useIsClient";
+import { discardFiles, sheetFileIds } from "@/lib/upload/discard";
 
 interface ReviewModalProps {
   originSheet: OriginSheet;
@@ -31,6 +32,15 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
       const editingId = localStorage.getItem(EDITING_ID_KEY);
 
       if (editingId) {
+        // The files the sheet links to now, to delete the ones this edit
+        // dropped once it is saved. Read failures only skip that cleanup.
+        const { data: before } = await supabase
+          .from("origin_sheets")
+          .select("data")
+          .eq("id", editingId)
+          .maybeSingle();
+        const previousFileIds = sheetFileIds(before?.data);
+
         const { data: updated, error: updateError } = await supabase
           .from("origin_sheets")
           .update({
@@ -51,6 +61,9 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
             "No se guardó: la hoja ya no existe o no tienes permiso para editarla."
           );
         }
+
+        const kept = new Set(sheetFileIds(sheetData));
+        discardFiles(previousFileIds.filter((fileId) => !kept.has(fileId)));
       } else {
         const { error: insertError } = await supabase
           .from("origin_sheets")

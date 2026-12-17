@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, ReactNode } from "react";
 import type { FileType, PersistedFile, UploadingFile } from "@/types/upload";
 import type { OriginSheet } from "@/types/originSheet";
+import { discardFiles } from "@/lib/upload/discard";
 
 // Preparacion Step Data
 type EspesorOption = "4" | "5" | "6" | "otro";
@@ -142,13 +143,28 @@ export function clearWizardDraft() {
   }
 }
 
+/** Ids of the files in the saved draft (uploaded, not yet in a sheet). */
+function draftFileIds(): string[] {
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || "null");
+    const files: unknown = draft?.diseno?.persistedFiles;
+    return Array.isArray(files)
+      ? files.map((f) => f?.id).filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Clears a pending edit before a new sheet is started, so the new sheet is
  * not saved over the one that was being edited. A draft of a new sheet is
- * kept.
+ * kept. Files uploaded during the dropped edit are deleted; the sheet's own
+ * files stay (the delete route keeps files a saved sheet links to).
  */
 export function startNewSheet() {
   if (typeof window !== "undefined" && localStorage.getItem(EDITING_ID_KEY)) {
+    discardFiles(draftFileIds());
     clearWizardDraft();
   }
 }

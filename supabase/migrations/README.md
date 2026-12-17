@@ -35,6 +35,7 @@ and this folder has only Origin's.
 | `20261216064205_origin_sheets_update_and_verify_guard.sql` | `rhino_origin_origin_sheets_update_and_verify_guard` |
 | `20261216155249_drop_diseno_files_order_code.sql` | `rhino_origin_drop_diseno_files_order_code` |
 | `20261217185957_origin_sheets_rls_initplan.sql` | `rhino_origin_origin_sheets_rls_initplan` |
+| `20261217193329_merge_permissive_policies.sql` | `rhino_origin_merge_permissive_policies` |
 
 The first four files were named with 8-digit dates until 2026-12-16; they
 were renamed to 14-digit versions (the recorded version where there is one).
