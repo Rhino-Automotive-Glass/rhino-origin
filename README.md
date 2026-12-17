@@ -48,9 +48,14 @@ Production: https://origin.app.rhinoautoglass.mx
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
 
-CI (`.github/workflows/ci.yml`) runs lint (no warnings allowed), typecheck and
-build on every pull request. Vercel builds a preview for each pull request and
-deploys `main` to production.
+CI (`.github/workflows/ci.yml`) runs `npm audit` (fails on high and critical),
+lint (no warnings allowed), typecheck and build on every pull request; `main`
+only accepts changes whose `check` job passed. Vercel builds a preview for each
+pull request and deploys `main` to production.
+
+Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday:
+one grouped pull request for minor and patch updates, one per major update.
+`@supabase/ssr` is left out: raise it together with `auth-ui`.
 
 ## Roles
 

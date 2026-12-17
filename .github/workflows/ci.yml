@@ -34,6 +34,11 @@ jobs:
           # token can read the package; no personal token or secret needed.
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Audit
+        # Fails on high and critical advisories, including ones a dependency
+        # update would bring in.
+        run: npm audit --audit-level=high
+
       - name: Lint
         run: npm run lint -- --max-warnings=0
 

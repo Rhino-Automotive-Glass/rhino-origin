@@ -1,0 +1,34 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    # @rhino-automotive-glass/auth-ui comes from GitHub Packages. The package
+    # grants this repository read access (CI uses the same grant), so
+    # Dependabot reads it without a registry entry or token.
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Mexico_City
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # One pull request a week for everything that should not break.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The runtime is Node 24 (package.json "engines", the Vercel project).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # auth-ui is built against @supabase/ssr 0.8. Raise the two together,
+      # following the auth-ui release, not on their own.
+      - dependency-name: "@supabase/ssr"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Mexico_City
+    commit-message:
+      prefix: "ci"
