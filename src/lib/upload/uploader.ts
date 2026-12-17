@@ -1,6 +1,6 @@
 import { upload } from "@vercel/blob/client";
 import { createClient } from "@/app/lib/supabase/client";
-import { userUploadPrefix } from "@/lib/upload/paths";
+import { DESIGN_BLOB_ACCESS, userUploadPrefix } from "@/lib/upload/paths";
 import type {
   FileType,
   UploadCompleteRequest,
@@ -47,7 +47,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
       onProgress(0);
 
       const blob = await upload(pathname, file, {
-        access: "public",
+        access: DESIGN_BLOB_ACCESS,
         handleUploadUrl: "/api/upload",
         onUploadProgress: (progressEvent) => {
           const progress = Math.round(

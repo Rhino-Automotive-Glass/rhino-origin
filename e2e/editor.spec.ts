@@ -63,6 +63,8 @@ test("a file dropped in an edit is deleted once the edit is saved", async ({ pag
 
   // Removing it from the form keeps it: the saved sheet still links to it.
   await page.getByRole("button", { name: "Ver archivos (1)" }).click();
+  // The thumbnail comes through the app: the store is private.
+  await expect(page.getByRole("img", { name: `${fileId}.png` })).toHaveAttribute("src", `/api/upload/${fileId}`);
   const removal = fileDeleteResponse(page, fileId);
   await page.getByTitle("Eliminar archivo").click();
   expect(await removal).toMatchObject({ success: true, kept: true });

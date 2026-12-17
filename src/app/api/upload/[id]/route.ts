@@ -1,11 +1,104 @@
 import { NextResponse } from "next/server";
-import { del } from "@vercel/blob";
+import { del, get } from "@vercel/blob";
 import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
-import { isUserUploadPathname } from "@/lib/upload/paths";
+import { DESIGN_BLOB_ACCESS, isUserUploadPathname } from "@/lib/upload/paths";
+import { BlobStoreNotConfigured, designBlobToken } from "@/lib/upload/store";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** RFC 6266 filename* value: UTF-8, percent-encoded. */
+function encodeFilename(name: string): string {
+  return encodeURIComponent(name).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+/**
+ * Streams a design file from the private store. Who may read it is decided by
+ * RLS on diseno_files: the uploader or an admin, the people who see it in the
+ * design step. Files are served from this origin, so the response may never
+ * run anything (an SVG can hold scripts): sandboxed (next.config.ts), no
+ * sniffing, and only images open inline.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+): Promise<Response> {
+  try {
+    const { id } = await params;
+    if (!UUID_PATTERN.test(id)) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { data: file, error: selectError } = await supabase
+      .from("diseno_files")
+      .select("user_id, blob_pathname, filename")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (selectError) {
+      console.error("Supabase select error:", selectError);
+      return NextResponse.json({ error: "Failed to read file" }, { status: 500 });
+    }
+
+    // Same rule as DELETE: only a pathname under the uploader's own prefix.
+    if (!file || !file.user_id || !isUserUploadPathname(file.blob_pathname, file.user_id)) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    const result = await get(file.blob_pathname, {
+      access: DESIGN_BLOB_ACCESS,
+      token: designBlobToken(),
+      ifNoneMatch: request.headers.get("if-none-match") ?? undefined,
+    });
+
+    if (!result) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    const headers = new Headers({
+      // Per user, and checked again on every request.
+      "Cache-Control": "private, no-cache",
+      ETag: result.blob.etag,
+      // The sandbox Content-Security-Policy comes from next.config.ts.
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    if (result.statusCode === 304) {
+      return new Response(null, { status: 304, headers });
+    }
+
+    const contentType = result.blob.contentType || "application/octet-stream";
+    const disposition = contentType.startsWith("image/") ? "inline" : "attachment";
+    headers.set("Content-Type", contentType);
+    headers.set(
+      "Content-Disposition",
+      `${disposition}; filename*=UTF-8''${encodeFilename(file.filename)}`
+    );
+
+    return new Response(result.stream, { headers });
+  } catch (error) {
+    if (error instanceof BlobStoreNotConfigured) {
+      console.error(error.message);
+      return NextResponse.json({ error: "File storage is not configured" }, { status: 503 });
+    }
+    console.error("Read file error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
 
 export async function DELETE(
   request: Request,
@@ -86,7 +179,7 @@ export async function DELETE(
     // sheets may still link to it.
     if (file.user_id && isUserUploadPathname(file.blob_pathname, file.user_id)) {
       try {
-        await del(file.blob_pathname);
+        await del(file.blob_pathname, { token: designBlobToken() });
       } catch (blobError) {
         // The row is gone; a leftover blob is only unused storage.
         console.error("Blob deletion error:", blobError);

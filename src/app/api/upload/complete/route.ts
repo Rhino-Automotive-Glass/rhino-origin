@@ -3,6 +3,7 @@ import { head, BlobNotFoundError } from "@vercel/blob";
 import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 import { isUserUploadPathname } from "@/lib/upload/paths";
+import { designBlobToken } from "@/lib/upload/store";
 import type { UploadCompleteRequest, PersistedFile } from "@/types/upload";
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -54,7 +55,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     // the row must describe a blob that exists in this store.
     let blob;
     try {
-      blob = await head(body.blob_pathname);
+      blob = await head(body.blob_pathname, { token: designBlobToken() });
     } catch (error) {
       if (error instanceof BlobNotFoundError) {
         return NextResponse.json({ error: "File not found" }, { status: 400 });
