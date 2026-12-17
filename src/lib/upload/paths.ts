@@ -4,6 +4,14 @@
 // under it, and the diseno_files_blob_pathname_owner_prefix check enforces it
 // in the database, so DELETE /api/upload/[id] can trust a row's pathname.
 
+/** The design store is private: files open only through GET /api/upload/[id]. */
+export const DESIGN_BLOB_ACCESS = "private" as const;
+
+/** Where the app serves a design file (thumbnails, downloads). */
+export function designFileUrl(id: string): string {
+  return `/api/upload/${encodeURIComponent(id)}`;
+}
+
 export function userUploadPrefix(userId: string): string {
   return `diseno/${userId}/`;
 }

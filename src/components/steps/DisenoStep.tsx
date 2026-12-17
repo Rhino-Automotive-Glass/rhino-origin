@@ -14,6 +14,7 @@ import {
   MAX_FILE_COUNT,
 } from "@/lib/upload/validation";
 import { uploadFile, deleteFile } from "@/lib/upload/uploader";
+import { designFileUrl } from "@/lib/upload/paths";
 import type { UploadingFile } from "@/types/upload";
 import { useIsClient } from "@/lib/hooks/useIsClient";
 
@@ -451,9 +452,9 @@ export function DisenoStep() {
                   <div className="flex-shrink-0">
                     {file.file_type === "image" ? (
                       <div className="w-12 h-12 rounded overflow-hidden bg-gray-100 dark:bg-gray-600">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- 48px thumbnail of a user upload on Vercel Blob */}
+                        {/* eslint-disable-next-line @next/next/no-img-element -- 48px thumbnail, served by /api/upload/[id] from the private store */}
                         <img
-                          src={file.blob_url}
+                          src={designFileUrl(file.id)}
                           alt={file.filename}
                           className="w-full h-full object-cover"
                         />

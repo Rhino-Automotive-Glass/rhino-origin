@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 import { isUserUploadPathname } from "@/lib/upload/paths";
+import { BlobStoreNotConfigured, designBlobToken } from "@/lib/upload/store";
 
 // A reason the caller may see. Any other error (Blob service, bugs) is logged
 // and answered with a generic message, never its own text.
@@ -33,6 +34,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const jsonResponse = await handleUpload({
       body,
       request,
+      token: designBlobToken(),
       onBeforeGenerateToken: async (pathname) => {
         // Tokens only for the caller's own diseno/<user id>/ prefix, so a
         // blob's pathname always names its uploader.
@@ -97,6 +99,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (error instanceof SyntaxError) {
       // request.json() on a body that is not JSON
       return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+    if (error instanceof BlobStoreNotConfigured) {
+      console.error(error.message);
+      return NextResponse.json({ error: "File storage is not configured" }, { status: 503 });
     }
     console.error("Upload error:", error);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });

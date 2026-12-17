@@ -14,7 +14,9 @@ Production: https://origin.app.rhinoautoglass.mx
 - Supabase (Postgres, Auth, RLS), in the project shared by every Rhino app
 - `@rhino-automotive-glass/auth-ui` for sign-in pages, the email-link
   callback and the session proxy
-- Vercel Blob for design files, Vercel for hosting (Node 24)
+- Vercel Blob for design files (private store `rhino-origin-design`; files open
+  only through `GET /api/upload/<id>`, for the uploader or an admin), Vercel for
+  hosting (Node 24)
 
 ## Local development
 
@@ -31,7 +33,7 @@ Production: https://origin.app.rhinoautoglass.mx
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
-   BLOB_READ_WRITE_TOKEN=<Vercel Blob token>   # design file uploads
+   DESIGN_READ_WRITE_TOKEN=<token of the private rhino-origin-design Blob store>
    ```
 
    `vercel env pull .env.local` fetches them if the project is linked.
@@ -58,12 +60,18 @@ Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday:
 one grouped pull request for minor and patch updates, one per major update.
 `@supabase/ssr` is left out: raise it together with `auth-ui`.
 
+`overrides` in `package.json` raises `zod` under `@vercel/cli-config` (pulled in
+by `@vercel/blob` through `@vercel/oidc` 3.x, which pins `zod` 4.1.11) past
+GHSA-mrhx-c7xc-m3w5. Remove it once `@vercel/blob` depends on `@vercel/oidc` 6
+or later (`npm ls zod`).
+
 ## End-to-end tests
 
 Playwright tests in `e2e/` sign in as each role and use the app the way people
 do: create, edit and delete sheets, verify them as QA, read-only access, file
 cleanup when sheets are deleted or edited, the login page and the security
-headers. Uploads to Vercel Blob are not covered (they need the real store).
+headers, and who may open a design file. Uploads to Vercel Blob are not
+covered (they need the real store).
 
 They run against a throwaway **local** Supabase in Docker, never the shared
 project:
