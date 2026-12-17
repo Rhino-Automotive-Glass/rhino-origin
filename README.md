@@ -68,7 +68,7 @@ headers. Uploads to Vercel Blob are not covered (they need the real store).
 They run against a throwaway **local** Supabase in Docker, never the shared
 project:
 
-1. `npm run e2e:db` starts it (ports 545xx) and loads the production snapshot
+1. `npm run e2e:db` starts it (ports 255xx) and loads the production snapshot
    from [rhino-product-code-description](https://github.com/Rhino-Automotive-Glass/rhino-product-code-description)
    (`supabase/e2e/schema.sql`), then every Origin migration the snapshot does not
    contain yet (`supabase/e2e/migrations-in-baseline.txt`), then the test users
