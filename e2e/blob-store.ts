@@ -11,13 +11,31 @@ import { BlobNotFoundError, del, head, put } from "@vercel/blob";
  */
 const E2E_STORE_ID = "rRN1pCmEMfpiptxY";
 
+/** Store ids are not secret; the part after them is, and is never shown. */
+const KNOWN_STORES: Record<string, string> = {
+  rrn1pcmemfpiptxy: "rhino-origin-e2e",
+  smdzfon5u0qaczjx: "rhino-origin-design (production)",
+};
+
 export function e2eBlobToken(): string | undefined {
   const token = process.env.E2E_BLOB_READ_WRITE_TOKEN;
   if (!token) return undefined;
-  // vercel_blob_rw_<store id>_<secret>
-  const storeId = token.split("_")[3];
-  if (storeId?.toLowerCase() !== E2E_STORE_ID.toLowerCase()) {
-    throw new Error("E2E_BLOB_READ_WRITE_TOKEN is not the token of the rhino-origin-e2e store");
+
+  const problem = (why: string) =>
+    new Error(`E2E_BLOB_READ_WRITE_TOKEN ${why}. It must be only the rhino-origin-e2e store's token: vercel_blob_rw_${E2E_STORE_ID}_…`);
+
+  // vercel_blob_rw_<store id>_<secret>, the format @vercel/blob parses.
+  if (!token.startsWith("vercel_blob_rw_")) {
+    throw problem(
+      /[="'\s]/.test(token)
+        ? "is not a bare token (it has =, quotes or spaces: was the whole KEY=\"value\" line copied?)"
+        : "does not start with vercel_blob_rw_",
+    );
+  }
+  const storeId = token.split("_")[3] ?? "";
+  if (storeId.toLowerCase() !== E2E_STORE_ID.toLowerCase()) {
+    const store = KNOWN_STORES[storeId.toLowerCase()] ?? "another store";
+    throw problem(`belongs to ${store}`);
   }
   return token;
 }
