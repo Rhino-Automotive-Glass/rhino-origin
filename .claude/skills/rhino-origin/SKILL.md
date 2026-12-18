@@ -84,7 +84,7 @@ that key (see `setVerification` in `hojas-origen/page.tsx`).
 | Save/delete "succeeds" but nothing changed | RLS turns forbidden UPDATE/DELETE into **0 rows, no error** | `.select("id")` and treat 0 rows as failure (as `ReviewModal` does) |
 | Verification disappears after an edit | Trigger clears it on any non-verify update | Intended; don't work around it |
 | `Verify an origin sheet in its own update…` | Edit and verify in one update | Two updates |
-| Uploads answer "File storage is not configured" (503) | No `DESIGN_READ_WRITE_TOKEN` (local, e2e, demo) | Expected locally; demo takes `E2E_BLOB_READ_WRITE_TOKEN` |
+| Uploads answer "File storage is not configured" (503) | No `DESIGN_READ_WRITE_TOKEN` (local, e2e, demo) | Expected locally; tests and demo take `E2E_BLOB_READ_WRITE_TOKEN` (e2e store only, checked by `e2e/blob-store.ts`) |
 | 403 from `POST /api/upload`, `/complete`, `/cleanup` or `DELETE /api/upload/<id>` | Level < 60 (QA, viewer, no role) | Intended |
 | Thumbnail 404 for another user's file | `diseno_files` SELECT is uploader or admin only | Intended; editors see others' sheets but not their files |
 | Catalog search 401 locally | `/api/products/search` forwards the user's token to production Rhino Code | Type codes by hand locally |

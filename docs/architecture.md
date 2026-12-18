@@ -212,7 +212,7 @@ sandboxing CSP and `nosniff`, because an uploaded SVG could hold scripts.
 | --- | --- | --- | --- |
 | Production | Shared Supabase project | `rhino-origin-design` | Real work |
 | Vercel previews | Shared Supabase project (real data) | `rhino-origin-design` | Reviewing pull requests |
-| `npm run test:e2e` | Local Supabase in Docker | none: Blob uploads are not tested | Playwright tests |
+| `npm run test:e2e` | Local Supabase in Docker | `rhino-origin-e2e` in CI; none locally unless its token is set (file tests skip) | Playwright tests |
 | `npm run demo` | Local Supabase with demo data | none, or `rhino-origin-e2e` | Demos, screenshots |
 
 Environment variables:
@@ -222,7 +222,7 @@ Environment variables:
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase client (public by design; RLS protects the data) |
 | `DESIGN_READ_WRITE_TOKEN` | The private Blob store. Without it, uploads answer "File storage is not configured" |
 | `NPM_TOKEN` | Installing `@rhino-automotive-glass/auth-ui` from GitHub Packages |
-| `E2E_BLOB_READ_WRITE_TOKEN` | Local demo only: the throwaway `rhino-origin-e2e` store, never production files |
+| `E2E_BLOB_READ_WRITE_TOKEN` | Tests (CI secret) and the local demo: the throwaway `rhino-origin-e2e` store, never production files. `e2e/blob-store.ts` refuses any other store's token |
 
 ## Changing the database
 
