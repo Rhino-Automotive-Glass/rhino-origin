@@ -17,27 +17,31 @@ const KNOWN_STORES: Record<string, string> = {
   smdzfon5u0qaczjx: "rhino-origin-design (production)",
 };
 
+// vercel_blob_rw_<store id>_<secret>, the format @vercel/blob parses.
+const TOKEN = /vercel_blob_rw_([A-Za-z0-9]+)_[^\s"'=]+/g;
+
+/**
+ * The rhino-origin-e2e token from E2E_BLOB_READ_WRITE_TOKEN. The secret may
+ * hold more than the token (quotes, spaces, a whole `NAME="value"` line from
+ * an env file): the token is taken out of it, and must be this store's.
+ */
 export function e2eBlobToken(): string | undefined {
-  const token = process.env.E2E_BLOB_READ_WRITE_TOKEN;
-  if (!token) return undefined;
+  const raw = process.env.E2E_BLOB_READ_WRITE_TOKEN;
+  if (!raw?.trim()) return undefined;
 
   const problem = (why: string) =>
-    new Error(`E2E_BLOB_READ_WRITE_TOKEN ${why}. It must be only the rhino-origin-e2e store's token: vercel_blob_rw_${E2E_STORE_ID}_…`);
+    new Error(`E2E_BLOB_READ_WRITE_TOKEN ${why}. It must hold the rhino-origin-e2e store's token: vercel_blob_rw_${E2E_STORE_ID}_…`);
 
-  // vercel_blob_rw_<store id>_<secret>, the format @vercel/blob parses.
-  if (!token.startsWith("vercel_blob_rw_")) {
-    throw problem(
-      /[="'\s]/.test(token)
-        ? "is not a bare token (it has =, quotes or spaces: was the whole KEY=\"value\" line copied?)"
-        : "does not start with vercel_blob_rw_",
-    );
+  const tokens = [...raw.matchAll(TOKEN)];
+  if (tokens.length === 0) {
+    throw problem(`has no vercel_blob_rw_ token in it (${raw.length} characters)`);
   }
-  const storeId = token.split("_")[3] ?? "";
-  if (storeId.toLowerCase() !== E2E_STORE_ID.toLowerCase()) {
-    const store = KNOWN_STORES[storeId.toLowerCase()] ?? "another store";
-    throw problem(`belongs to ${store}`);
+  const ours = tokens.find(([, storeId]) => storeId.toLowerCase() === E2E_STORE_ID.toLowerCase());
+  if (!ours) {
+    const stores = tokens.map(([, storeId]) => KNOWN_STORES[storeId.toLowerCase()] ?? "another store");
+    throw problem(`belongs to ${[...new Set(stores)].join(", ")}`);
   }
-  return token;
+  return ours[0];
 }
 
 /** True when the specs run against the real (CI) Blob store. */
