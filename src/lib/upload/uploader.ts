@@ -13,6 +13,8 @@ const INITIAL_RETRY_DELAY = 1000; // 1 second
 
 interface UploadOptions {
   file: File;
+  userId: string;
+  signal: AbortSignal;
   fileType: FileType;
   onProgress: (progress: number) => void;
 }
@@ -28,13 +30,13 @@ async function delay(ms: number): Promise<void> {
 }
 
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
-  const { file, fileType, onProgress } = options;
+  const { file, fileType, onProgress, signal, userId } = options;
 
   // /api/upload only issues tokens for the signed-in user's own prefix.
   const {
     data: { user },
   } = await createClient().auth.getUser();
-  if (!user) {
+  if (user?.id !== userId) {
     return { success: false, error: "Sesión expirada. Inicia sesión de nuevo." };
   }
   const pathname = `${userUploadPrefix(user.id)}${file.name}`;
@@ -43,12 +45,14 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
+      if (signal.aborted) break;
       // Step 1: Upload to Vercel Blob
       onProgress(0);
 
       const blob = await upload(pathname, file, {
         access: DESIGN_BLOB_ACCESS,
         handleUploadUrl: "/api/upload",
+        abortSignal: signal,
         onUploadProgress: (progressEvent) => {
           const progress = Math.round(
             (progressEvent.loaded / progressEvent.total) * 90
@@ -71,6 +75,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
 
       const response = await fetch("/api/upload/complete", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(completeRequest),
       });
@@ -90,6 +95,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         persistedFile: result.file,
       };
     } catch (error) {
+      if (signal.aborted) break;
       lastError = error instanceof Error ? error : new Error(String(error));
 
       // Don't retry on the last attempt

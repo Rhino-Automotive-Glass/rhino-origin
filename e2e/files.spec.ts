@@ -1,6 +1,8 @@
+import { insertFile, insertSheet, q } from "./helpers";
+import { sql } from "./local-supabase";
 import { test, expect } from "@playwright/test";
 import { authFile, type Role } from "./users";
-import { HAS_STORE, PNG, putTestBlob } from "./blob-store";
+import { HAS_STORE, PNG, putTestBlob, deleteTestBlobs } from "./blob-store";
 
 // Seeded by supabase/e2e/seed.sql: editor2's file, linked by HO-E2E-OTRO.
 const FILE = "/api/upload/0000f11e-0000-4000-8000-000000000001";
@@ -43,4 +45,31 @@ test("signed out, files lead to the login", async ({ request }) => {
   const response = await request.get(FILE, { maxRedirects: 0 });
   expect(response.status()).toBe(307);
   expect(response.headers().location).toMatch(/\/login$/);
+});
+
+test("an admin can still read a linked design after its uploader account is deleted", async ({ browser }) => {
+  const owner = crypto.randomUUID();
+  const fileId = crypto.randomUUID();
+  const pathname = `diseno/${owner}/retained.png`;
+  const admin = await browser.newContext({ storageState: authFile("admin") });
+  const editor = await browser.newContext({ storageState: authFile("editor") });
+  try {
+    sql(`INSERT INTO auth.users (id, email) VALUES (${q(owner)}, ${q(owner + "@example.test")})`);
+    insertFile(fileId, owner, "retained.png");
+    insertSheet({ id: owner, rhinoCode: owner, ownerId: owner, ownerEmail: owner + "@example.test", fileIds: [fileId] });
+    if (HAS_STORE) await putTestBlob(pathname);
+    sql(`DELETE FROM auth.users WHERE id = ${q(owner)}`);
+    expect(sql(`SELECT storage_owner_id FROM diseno_files WHERE id = ${q(fileId)} AND user_id IS NULL`)).toBe(owner);
+    const response = await admin.request.get(`/api/upload/${fileId}`);
+    expect(response.status()).toBe(PERMITTED);
+    if (HAS_STORE) expect(await response.body()).toEqual(PNG);
+    expect((await editor.request.get(`/api/upload/${fileId}`)).status()).toBe(404);
+  } finally {
+    await admin.close();
+    await editor.close();
+    sql(`DELETE FROM origin_sheets WHERE id = ${q(owner)};
+         DELETE FROM diseno_files WHERE id = ${q(fileId)};
+         DELETE FROM auth.users WHERE id = ${q(owner)}`);
+    if (HAS_STORE) await deleteTestBlobs([pathname]);
+  }
 });

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
-import { EDITING_ID_KEY, clearWizardDraft } from "./FormDataContext";
+import { useFormData } from "./FormDataContext";
 import { SheetSummary } from "./SheetSummary";
 import type { OriginSheet } from "@/types/originSheet";
 import { useIsClient } from "@/lib/hooks/useIsClient";
@@ -17,6 +17,7 @@ interface ReviewModalProps {
 
 export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
   const isClient = useIsClient();
+  const { edit, userId, finishDraft } = useFormData();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -29,18 +30,11 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       const { id, InformacionOrigen, ...sheetData } = originSheet;
-      const editingId = localStorage.getItem(EDITING_ID_KEY);
+      if (!user || user.id !== userId) {
+        throw new Error("La sesión cambió. Vuelve a iniciar sesión antes de guardar.");
+      }
 
-      if (editingId) {
-        // The files the sheet links to now, to delete the ones this edit
-        // dropped once it is saved. Read failures only skip that cleanup.
-        const { data: before } = await supabase
-          .from("origin_sheets")
-          .select("data")
-          .eq("id", editingId)
-          .maybeSingle();
-        const previousFileIds = sheetFileIds(before?.data);
-
+      if (edit) {
         const { data: updated, error: updateError } = await supabase
           .from("origin_sheets")
           .update({
@@ -50,7 +44,8 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
             data: sheetData,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", editingId)
+          .eq("id", id)
+          .eq("revision", edit.revision)
           .select("id");
 
         if (updateError) throw updateError;
@@ -58,18 +53,18 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
         // here so the draft is kept instead of being cleared as if saved.
         if (!updated || updated.length === 0) {
           throw new Error(
-            "No se guardó: la hoja ya no existe o no tienes permiso para editarla."
+            "No se guardó. La hoja cambió, se eliminó o ya no tienes permiso. Conservamos tu borrador. Revisa la versión actual en la lista."
           );
         }
 
         const kept = new Set(sheetFileIds(sheetData));
-        discardFiles(previousFileIds.filter((fileId) => !kept.has(fileId)));
+        discardFiles(edit.fileIds.filter((fileId) => !kept.has(fileId)));
       } else {
         const { error: insertError } = await supabase
           .from("origin_sheets")
           .insert({
             id,
-            user_id: user?.id ?? null,
+            user_id: user.id,
             rhino_code: InformacionOrigen.rhinoCode,
             descripcion: InformacionOrigen.descripcion,
             clave_externa: InformacionOrigen.claveExterna,
@@ -81,7 +76,7 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
 
       // Saved: drop the draft and the edit state, so returning to the form
       // starts a new sheet instead of showing (and re-saving) this one.
-      clearWizardDraft();
+      finishDraft();
       router.push("/hojas-origen");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al guardar");
@@ -94,7 +89,7 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50" onClick={isSaving ? undefined : onClose} />
       <div className="relative bg-white dark:bg-gray-800 sm:rounded-xl shadow-xl w-full sm:max-w-3xl h-full sm:h-[70vh] overflow-hidden flex flex-col">
 
         {/* Header */}

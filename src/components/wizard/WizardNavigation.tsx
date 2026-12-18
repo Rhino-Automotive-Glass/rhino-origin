@@ -1,50 +1,33 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useWizard } from "./WizardContext";
-import { useFormData, EDITING_ID_KEY, EDITING_META_KEY } from "./FormDataContext";
-import { createClient } from "@/app/lib/supabase/client";
+import { useFormData } from "./FormDataContext";
+import { useRole } from "@/contexts/RoleContext";
 import { generateOriginSheetId } from "@/lib/originSheet/id";
-import type { OriginSheet, OriginSheetMetadata } from "@/types/originSheet";
+import type { OriginSheet } from "@/types/originSheet";
 import { ReviewModal } from "./ReviewModal";
 
 export function WizardNavigation() {
   const { prevStep, nextStep, isFirstStep, isLastStep, currentStep, steps } =
     useWizard();
-  const { formData } = useFormData();
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [showReviewModal, setShowReviewModal] = useState(false);
+  const { formData, edit, interrupted, dismissInterrupted } = useFormData();
+  const { user } = useRole();
+  const queued = formData.diseno.uploadingFiles;
+  const blocked = queued.length > 0 || interrupted.length > 0;
   const [pendingSheet, setPendingSheet] = useState<OriginSheet | null>(null);
 
-  useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user?.email) {
-        setUserEmail(user.email);
-      }
-    });
-  }, []);
-
   const handleFinalizar = () => {
+    if (blocked) return;
     const now = new Date();
-    const editingId = localStorage.getItem(EDITING_ID_KEY);
-
-    // An edit keeps who created the sheet and when; the database keeps the
-    // creator too. Verification always starts over after a save.
-    let original: Partial<OriginSheetMetadata> = {};
-    if (editingId) {
-      try {
-        original = JSON.parse(localStorage.getItem(EDITING_META_KEY) || "{}");
-      } catch {}
-    }
-
+    const original = edit?.metadata;
     const originSheet: OriginSheet = {
-      id: editingId || generateOriginSheetId(),
+      id: edit?.id ?? generateOriginSheetId(),
       metadata: {
-        creadoPor: original.creadoPor || userEmail || "Usuario desconocido",
-        fechaGuardado: original.fechaGuardado || now.toISOString(),
+        creadoPor: original?.creadoPor || user?.email || "Usuario desconocido",
+        fechaGuardado: original?.fechaGuardado || now.toISOString(),
         fechaFormateada:
-          original.fechaFormateada ||
+          original?.fechaFormateada ||
           now.toLocaleString("es-MX", {
             year: "numeric",
             month: "2-digit",
@@ -120,18 +103,29 @@ export function WizardNavigation() {
     };
 
     setPendingSheet(originSheet);
-    setShowReviewModal(true);
   };
 
   return (
     <div className="relative">
-      {showReviewModal && pendingSheet && (
+      {interrupted.length > 0 && (
+        <div role="alert" className="mt-4 text-sm text-amber-800 dark:text-amber-200">
+          Se interrumpió la carga de {interrupted.join(", ")}. Vuelve a seleccionar los archivos en Diseño.
+          <button type="button" className="ml-2 underline" onClick={dismissInterrupted}>
+            Descartar cargas interrumpidas
+          </button>
+        </div>
+      )}
+      {isLastStep && queued.length > 0 && (
+        <p role="status" className="mt-4 text-sm text-amber-800 dark:text-amber-200">
+          {queued.some((file) => file.status === "failed")
+            ? "Hay archivos con error. Reintenta la carga o elimínalos en Diseño."
+            : "Espera a que terminen de subir los archivos de Diseño."}
+        </p>
+      )}
+      {pendingSheet && !blocked && (
         <ReviewModal
           originSheet={pendingSheet}
-          onClose={() => {
-            setShowReviewModal(false);
-            setPendingSheet(null);
-          }}
+          onClose={() => setPendingSheet(null)}
         />
       )}
 
@@ -170,8 +164,9 @@ export function WizardNavigation() {
         </span>
 
         <button
+          disabled={isLastStep && blocked}
           onClick={isLastStep ? handleFinalizar : nextStep}
-          className="flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-all duration-200 bg-blue-600 hover:bg-blue-700 text-white"
+          className="flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-all duration-200 bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isLastStep ? (
             <>

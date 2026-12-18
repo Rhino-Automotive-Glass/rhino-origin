@@ -109,7 +109,7 @@ A file uploaded in a draft that is never saved stays in the Blob store and in
 sheet links to, and blobs whose upload never got a row (after 24 hours).
 Editors sweep their own files and admins everyone's; the request runs with the
 user's session, so RLS sets the scope and no service key is needed. Each
-browser sends its own draft's file ids, which are kept; a draft in another
+browser sends the current user's draft file IDs to keep. A draft in another
 browser untouched for 30 days loses its files. See `src/lib/upload/cleanup.ts`.
 
 ## End-to-end tests

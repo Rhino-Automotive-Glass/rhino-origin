@@ -36,9 +36,10 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
 | --- | --- |
 | `src/app/page.tsx` | Create/edit sheet: header + wizard. Read-only roles see *Acceso de Solo Lectura* |
 | `src/app/hojas-origen/page.tsx` | List, summary, edit, delete, QA verify (browser → Supabase directly) |
-| `src/components/wizard/` | `FormDataContext` (form state, localStorage draft), `WizardContext` (step order), `WizardNavigation` (builds sheet JSON), `ReviewModal` (saves), `SheetSummary` |
+| `src/components/wizard/` | `FormDataContext` (form and upload state), `drafts.ts` (account and tab isolation), `WizardContext` (step order), `WizardNavigation` (builds sheet JSON), `ReviewModal` (saves), `SheetSummary` |
 | `src/components/steps/<Name>Step.tsx` | One component per step |
 | `src/types/originSheet.ts` | Saved JSON shape of a sheet |
+| `src/lib/originSheet/normalize.ts` | Reads older JSON for the list, summary and editor. Keep unknown applicability distinct from `false`. QA updates use raw JSON. |
 | `src/app/api/upload/*` | Blob token (`POST /api/upload`), record (`/complete`), `GET`/`DELETE /<id>`, sweep (`/cleanup`) |
 | `src/lib/upload/` | `paths.ts` (owner prefix), `cleanup.ts` (sweep), `discard.ts`, `uploader.ts`, `store.ts` (store token) |
 | `src/lib/rbac/permissions.ts` | Screen permissions per role; unknown role → viewer |
@@ -52,11 +53,11 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
 ## Data and permissions
 
 - `origin_sheets`: `id` text `os_<ms>_<rand>`, `user_id`, `rhino_code`,
-  `descripcion`, `clave_externa`, `data` jsonb, timestamps. `data` =
+  `descripcion`, `clave_externa`, `revision` uuid, `data` jsonb, timestamps. `data` =
   `metadata` {`creadoPor`, `fechaGuardado`, `fechaFormateada`,
   `verificadoPor`} + `Preparacion`, `Diseno` {`archivos`[]}, `Corte`,
   `Pulido`, `Barrenos`, `Marca`, `Serigrafia`, `Templado`, `Observaciones`.
-- `diseno_files`: `id` uuid, `user_id`, `blob_pathname`
+- `diseno_files`: `id` uuid, nullable `user_id`, immutable `storage_owner_id`, `blob_pathname`
   (`diseno/<uploader id>/<name>`, enforced by a check constraint), `blob_url`,
   `filename`, `file_size`, `content_type`, `file_type` (`image|text|cad`).
 - Sheet → files link is **only** `data.Diseno.archivos[].id`; no foreign key.
@@ -72,10 +73,16 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
 
 Trigger `origin_sheets` guard (`20261216064205_…verify_guard.sql`): insert
 sets `creadoPor` = JWT email and `verificadoPor` = null; `user_id` and
-`creadoPor` never change; an update that only changes `verificadoPor` is a
+`creadoPor` stay fixed on user edits. An update changing only `verificadoPor` is a
 verification (QA or ≥80; verifier forced to the signed-in email); any other
-update clears `verificadoPor`. Verify by re-reading the row and changing only
-that key (see `setVerification` in `hojas-origen/page.tsx`).
+update clears `verificadoPor`. Require the displayed `revision` on every
+edit and verification, including the final UPDATE. The revision trigger
+runs after the guard. A conflict must keep the draft and skip file cleanup.
+
+Apply `20261218151611_origin_sheet_revision_and_file_owner.sql` before
+deploying these changes. Account deletion clears `user_id`. RLS then allows
+only admins to read the file. Check its path against `storage_owner_id`,
+never an identity inferred from the path. Unknown legacy owners stay blocked.
 
 ## Gotchas
 
@@ -84,17 +91,19 @@ that key (see `setVerification` in `hojas-origen/page.tsx`).
 | Save/delete "succeeds" but nothing changed | RLS turns forbidden UPDATE/DELETE into **0 rows, no error** | `.select("id")` and treat 0 rows as failure (as `ReviewModal` does) |
 | Verification disappears after an edit | Trigger clears it on any non-verify update | Intended; don't work around it |
 | `Verify an origin sheet in its own update…` | Edit and verify in one update | Two updates |
-| Uploads answer "File storage is not configured" (503) | No `DESIGN_READ_WRITE_TOKEN` (local, e2e, demo) | Expected locally; tests and demo take `E2E_BLOB_READ_WRITE_TOKEN` (e2e store only, checked by `e2e/blob-store.ts`) |
+| Token issuance or file read returns 503, completion returns 500 | No `DESIGN_READ_WRITE_TOKEN` | For local tests or demo use only the e2e store. `e2e/blob-store.ts` accepts a wrapped token, `scripts/demo.sh` expects a bare one. |
 | 403 from `POST /api/upload`, `/complete`, `/cleanup` or `DELETE /api/upload/<id>` | Level < 60 (QA, viewer, no role) | Intended |
 | Thumbnail 404 for another user's file | `diseno_files` SELECT is uploader or admin only | Intended; editors see others' sheets but not their files |
-| Catalog search 401 locally | `/api/products/search` forwards the user's token to production Rhino Code | Type codes by hand locally |
-| Wizard state "sticks" between runs | Draft lives in `localStorage` (`rhino-origin-wizard-draft`, `…-sheet-info`, `…-editing-*`) | **Limpiar**, or clear storage |
-| Starting a new sheet drops an open edit | `startNewSheet()` clears the editing keys | Intended |
+| Catalog search 401 locally | `/api/products/search` forwards the user's token to production Rhino Code | Typing a code also triggers search. Stub catalog requests in tests. |
+| Wizard state "sticks" between runs | Account-scoped `rhino-origin-draft:<user>:<id>` snapshots, tab pointer in sessionStorage, Web Locks for open drafts | **Limpiar** clears the current draft. Ignore unscoped legacy keys |
+| Starting a new sheet drops an open edit | `startDraft(userId, null)` cancels this tab’s pending edit | Intended |
+| **Finalizar** disabled | Pending, failed or interrupted uploads | Wait, retry, reselect or explicitly remove them |
 
 ## Recipes
 
 **Add a field to a step** (all optional; old sheets lack it):
-1. `src/types/originSheet.ts`: the saved shape.
+1. `src/types/originSheet.ts`: the saved shape. Read the field in
+   `src/lib/originSheet/normalize.ts` so it survives reopening the sheet.
 2. `FormDataContext.tsx`: the step's `<Step>Data` interface,
    `initialFormData`, and `mapOriginSheetToFormData` (default when missing).
 3. `src/components/steps/<Step>Step.tsx`: the input (Spanish label).
@@ -110,11 +119,17 @@ production snapshot and checks invariants) and `npm run test:e2e`; then
 follow `supabase/migrations/README.md` to apply it to the shared project
 **with the user**, and record it there.
 
+Signed-out requests matching the proxy redirect to login (307) before route checks.
+
 **Add an API route:** `createClient()` from `@/app/lib/supabase/server`,
 `getUser()` → 401, `getHierarchyLevel()` → 403, then query as the user so
 RLS applies. Never echo internal error text; log it.
 
 ## Verify before a PR
+
+Use Node 24 and Chromium. The database loader drops the local public and
+private schemas, including when invoked by demo and screenshot commands.
+Use a disposable stack. Never aim it at a shared development database.
 
 ```bash
 npm run lint && npm run typecheck && npm run build

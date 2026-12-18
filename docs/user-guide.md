@@ -105,9 +105,10 @@ Every field is optional; fill in what applies.
 | 9 | Observaciones | Free-text notes |
 
 **Your work is saved as you type.** The header shows *Guardado
-automáticamente* with the time. The draft lives in this browser: you can
-close the tab and continue later on the same computer, but not on another
-one. **Limpiar** discards the draft and its uploaded files.
+automáticamente* with the time. Each tab edits its own draft. After closing
+a tab, sign in with the same account in the same browser to recover the most
+recent available draft. **Limpiar** discards this draft and its uploads.
+On shared machines, use separate browser profiles to protect local data.
 
 ## Design files
 
@@ -122,6 +123,9 @@ The **Diseño** step takes the part's drawings and photos.
   archivo** removes one from the sheet.
 - Files are private. They open only inside the app, for the person who
   uploaded them and for admins, never from a public link.
+- **Finalizar** stays disabled while files upload. In **Diseño**, retry or
+  remove failed files. After a reload, select interrupted files again or
+  choose **Descartar cargas interrumpidas**.
 - Files uploaded to a draft that is never saved are removed automatically
   after 30 days.
 
@@ -135,6 +139,8 @@ goes back to the form; **Guardar** saves it and takes you to the list.
 ## Viewing, editing and deleting
 
 - **👁 Ver resumen** shows the whole sheet, with its verification status.
+  Older sheets may show **—** or **Sin datos** for missing values.
+  **No aplica** means the sheet explicitly marks the feature as inapplicable.
 
   ![Sheet summary](images/sheet-summary.png)
 
@@ -151,7 +157,9 @@ delete any sheet.
 ## QA verification
 
 QA and admins see a checkbox in **Verificado Por**. Ticking it marks the sheet
-as verified under your email; unticking it clears the verification.
+as verified under your email. Unticking it clears the verification.
+If the sheet changed while you were reviewing it, reload the list and review
+the new version before trying again.
 
 ![Sheet list as QA](images/sheet-list-qa.png)
 
@@ -176,6 +184,6 @@ The sun or moon icon switches between dark and light themes.
 | A notice that your account has no role | You signed in, but no role was given in Rhino Access | Ask an administrator for a role |
 | *File storage is not configured* when uploading | The server has no file store (local or misconfigured environment) | Report it; on production this is a deployment problem |
 | Code search shows no results | The catalog (Rhino Code) is unreachable or has no match | Type the code by hand |
-| *No se guardó: la hoja ya no existe o no tienes permiso para editarla.* | The sheet was deleted, or it isn't yours to edit | Reload the list; your draft is kept |
+| *No se guardó. La hoja cambió…* | Someone changed or deleted the sheet, or you lost access | Your draft stays open. Compare the current sheet in another tab and copy any changes you need before reopening the edit. |
 | A thumbnail doesn't load | The file was deleted, or you are not its uploader or an admin | Ask the uploader or an admin |
 | An email link says it is no longer valid | Links work once and expire | Request a new one from *¿Olvidaste tu contraseña?* |

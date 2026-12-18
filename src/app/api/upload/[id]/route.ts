@@ -45,7 +45,7 @@ export async function GET(
 
     const { data: file, error: selectError } = await supabase
       .from("diseno_files")
-      .select("user_id, blob_pathname, filename")
+      .select("user_id, storage_owner_id, blob_pathname, filename")
       .eq("id", id)
       .maybeSingle();
 
@@ -54,8 +54,10 @@ export async function GET(
       return NextResponse.json({ error: "Failed to read file" }, { status: 500 });
     }
 
-    // Same rule as DELETE: only a pathname under the uploader's own prefix.
-    if (!file || !file.user_id || !isUserUploadPathname(file.blob_pathname, file.user_id)) {
+    // Account deletion clears user_id. Only admins can still see the row
+    // under RLS. Validate the path against the original, DB-stamped UUID.
+    const owner = file?.user_id ?? file?.storage_owner_id;
+    if (!file || !owner || !isUserUploadPathname(file.blob_pathname, owner)) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 

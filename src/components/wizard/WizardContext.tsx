@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 
 export interface Step {
   id: string;
@@ -32,28 +32,10 @@ interface WizardContextType {
 
 const WizardContext = createContext<WizardContextType | undefined>(undefined);
 
-const STEP_STORAGE_KEY = "rhino-origin-wizard-step";
-
-export function WizardProvider({ children }: { children: ReactNode }) {
-  const [currentStep, setCurrentStep] = useState(0);
-  const stepLoadedRef = useRef(false);
-
-  // Restore step from localStorage on mount, then persist on every change
-  useEffect(() => {
-    if (!stepLoadedRef.current) {
-      stepLoadedRef.current = true;
-      const saved = localStorage.getItem(STEP_STORAGE_KEY);
-      if (saved !== null) {
-        const step = parseInt(saved, 10);
-        if (!isNaN(step) && step >= 0 && step < WIZARD_STEPS.length) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- restore after hydration; the server has no localStorage
-          setCurrentStep(step);
-        }
-      }
-      return; // skip saving on this tick — we just loaded
-    }
-    localStorage.setItem(STEP_STORAGE_KEY, String(currentStep));
-  }, [currentStep]);
+export function WizardProvider({ children, initialStep = 0 }: { children: ReactNode; initialStep?: number }) {
+  const [currentStep, setCurrentStep] = useState(
+    Number.isInteger(initialStep) && initialStep >= 0 && initialStep < WIZARD_STEPS.length ? initialStep : 0
+  );
 
   const goToStep = (step: number) => {
     if (step >= 0 && step < WIZARD_STEPS.length) {

@@ -30,7 +30,7 @@ export interface DisenoArchivo {
 }
 
 export interface DisenoData {
-  archivos: DisenoArchivo[];
+  archivos: DisenoArchivo[] | null;
 }
 
 export interface CorteData {
@@ -47,8 +47,8 @@ export interface BarrenoItem {
 }
 
 export interface BarrenosData {
-  aplica: boolean;
-  cantidad: number;
+  aplica: boolean | null;
+  cantidad: number | null;
   barrenos: BarrenoItem[];
 }
 
@@ -64,10 +64,10 @@ export interface PulidoData {
 }
 
 export interface SerigrafiaData {
-  aplica: boolean;
+  aplica: boolean | null;
   color: string | null;
   defroster: {
-    aplica: boolean;
+    aplica: boolean | null;
     area: string | null;
   };
 }
@@ -98,14 +98,15 @@ export interface OriginSheet {
   Observaciones: ObservacionesData;
 }
 
-// For Supabase table structure (future)
+// Supabase row, including the revision used for conditional writes.
 export interface OriginSheetRow {
   id: string;
+  revision: string;
   user_id: string | null; // null once the creator's account is deleted
   rhino_code: string | null;
   descripcion: string | null;
   clave_externa: string | null;
-  data: Omit<OriginSheet, 'id' | 'InformacionOrigen'>;
+  data: unknown; // Older JSON may omit entire sections or use different field types.
   created_at: string;
   updated_at: string;
 }

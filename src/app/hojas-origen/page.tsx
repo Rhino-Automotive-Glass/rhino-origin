@@ -5,13 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
 import {
-  EDITING_SHEET_KEY,
-  EDITING_ID_KEY,
-  EDITING_META_KEY,
+  startEditing,
   SheetSummary,
-  startNewSheet,
+  startDraft,
 } from "@/components/wizard";
-import type { OriginSheet } from "@/types/originSheet";
+import type { OriginSheet, OriginSheetRow } from "@/types/originSheet";
+import { normalizeSheetData } from "@/lib/originSheet/normalize";
 import AppHeader from "@/components/AppHeader";
 import { useRole } from "@/contexts/RoleContext";
 import NoRoleNotice from "@/components/NoRoleNotice";
@@ -19,30 +18,23 @@ import { createPortal } from "react-dom";
 import { discardFiles } from "@/lib/upload/discard";
 
 interface SheetWithOwner extends OriginSheet {
+  revision: string;
   /** null once the creator's account has been deleted (sheet is kept). */
   user_id: string | null;
 }
 
-interface OriginSheetRow {
-  id: string;
-  user_id: string | null;
-  rhino_code: string | null;
-  descripcion: string | null;
-  clave_externa: string | null;
-  data: Record<string, unknown>;
-}
-
 function rowToSheet(row: OriginSheetRow): SheetWithOwner {
   return {
+    ...normalizeSheetData(row.data),
     id: row.id,
+    revision: row.revision,
     user_id: row.user_id,
     InformacionOrigen: {
       rhinoCode: row.rhino_code,
       descripcion: row.descripcion,
       claveExterna: row.clave_externa,
     },
-    ...row.data,
-  } as SheetWithOwner;
+  };
 }
 
 async function fetchSheets(): Promise<SheetWithOwner[]> {
@@ -63,34 +55,32 @@ export default function HojasOrigenPage() {
   const [viewingSheet, setViewingSheet] = useState<SheetWithOwner | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
-  const { user, permissions, noRole, isLoading: roleLoading } = useRole();
-
-  // When role is not yet resolved (loading or query failed), allow all actions
-  // Once role is resolved, enforce permissions
-  const roleResolved = !roleLoading && permissions !== null;
+  const { user, permissions, noRole } = useRole();
 
   const isOwner = (sheet: SheetWithOwner) => user?.id === sheet.user_id;
 
   const canEditSheet = (sheet: SheetWithOwner) =>
-    !roleResolved || permissions?.canEditAllSheets || (permissions?.canEditOwnSheets && isOwner(sheet));
+    permissions?.canEditAllSheets || (permissions?.canEditOwnSheets && isOwner(sheet));
 
   const canDeleteSheet = (sheet: SheetWithOwner) =>
-    !roleResolved || permissions?.canDeleteAllSheets || (permissions?.canDeleteOwnSheets && isOwner(sheet));
+    permissions?.canDeleteAllSheets || (permissions?.canDeleteOwnSheets && isOwner(sheet));
 
   const handleEdit = (sheet: SheetWithOwner) => {
     if (!confirm("Editar esta hoja de origen reemplazará cualquier información que hayas ingresado actualmente en el formulario. ¿Deseas continuar?")) return;
-    localStorage.setItem(EDITING_SHEET_KEY, JSON.stringify(sheet));
-    localStorage.setItem(EDITING_ID_KEY, sheet.id);
-    localStorage.setItem(EDITING_META_KEY, JSON.stringify(sheet.metadata));
-    localStorage.setItem("rhino-origin-sheet-info", JSON.stringify({
-      originSheetInfo: {
-        rhinoCode: sheet.InformacionOrigen.rhinoCode || "",
-        descripcion: sheet.InformacionOrigen.descripcion || "",
-        claveExterna: sheet.InformacionOrigen.claveExterna || "",
-      },
-      lastSaved: new Date().toISOString(),
-    }));
-    router.push("/");
+    if (!user || !sheet.revision) {
+      setActionError("No se pudo abrir esta versión. Recarga la lista.");
+      return;
+    }
+    try {
+      startEditing(user.id, sheet);
+      router.push("/");
+    } catch {
+      setActionError("No se pudo abrir el borrador. Revisa el almacenamiento del navegador.");
+    }
+  };
+
+  const startNewSheet = () => {
+    if (user) startDraft(user.id, null);
   };
 
   const handleDelete = async (id: string) => {
@@ -122,10 +112,8 @@ export default function HojasOrigenPage() {
     }
   };
 
-  // Verify or unverify from the sheet as it is now in the database, changing
-  // only metadata.verificadoPor. Writing back the copy loaded with the list
-  // would undo any edit saved since; the database rejects that, and sets the
-  // verifier to the signed-in user whatever is sent.
+  // The selection and write both require the exact version shown in the list.
+  // Keep the raw JSON intact, including fields this client does not know.
   const setVerification = async (sheet: SheetWithOwner, verified: boolean) => {
     setVerificandoId(sheet.id);
     setActionError(null);
@@ -135,9 +123,15 @@ export default function HojasOrigenPage() {
         .from("origin_sheets")
         .select("data")
         .eq("id", sheet.id)
-        .single();
+        .eq("revision", sheet.revision)
+        .maybeSingle();
 
       if (readError) throw readError;
+      const conflict = "La hoja cambió. Recarga la lista y revisa la nueva versión antes de verificarla.";
+      if (!current) {
+        setActionError(conflict);
+        return;
+      }
 
       const { data: updated, error } = await supabase
         .from("origin_sheets")
@@ -152,11 +146,16 @@ export default function HojasOrigenPage() {
           updated_at: new Date().toISOString(),
         })
         .eq("id", sheet.id)
+        .eq("revision", sheet.revision)
         .select("*")
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
 
+      if (!updated) {
+        setActionError(conflict);
+        return;
+      }
       const fresh = rowToSheet(updated);
       setSheets((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
     } catch (error) {
@@ -193,7 +192,7 @@ export default function HojasOrigenPage() {
               {sheets.length !== 1 ? "s" : ""}
             </p>
           </div>
-          {(!roleResolved || permissions?.canCreateSheets) && (
+          {permissions?.canCreateSheets && (
             <Link
               href="/"
               onClick={startNewSheet}
@@ -264,11 +263,11 @@ export default function HojasOrigenPage() {
               No hay hojas de origen
             </h3>
             <p className="text-gray-500 dark:text-gray-400 mb-6">
-              {(!roleResolved || permissions?.canCreateSheets)
+              {permissions?.canCreateSheets
                 ? "Crea tu primera hoja de origen para comenzar"
                 : "Aún no se han creado hojas de origen"}
             </p>
-            {(!roleResolved || permissions?.canCreateSheets) && (
+            {permissions?.canCreateSheets && (
               <Link
                 href="/"
                 onClick={startNewSheet}
@@ -348,13 +347,13 @@ export default function HojasOrigenPage() {
                         )}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
-                        {sheet.metadata.fechaFormateada}
+                        {sheet.metadata.fechaFormateada || "—"}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
-                        {sheet.metadata.creadoPor}
+                        {sheet.metadata.creadoPor || "—"}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
-                        {(!roleResolved || permissions?.canVerifySheets) ? (
+                        {permissions?.canVerifySheets ? (
                           /* Interactive verify/unverify for QA + admins */
                           sheet.metadata.verificadoPor ? (
                             <label className="flex items-center gap-2 cursor-pointer">

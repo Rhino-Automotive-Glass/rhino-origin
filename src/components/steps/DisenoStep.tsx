@@ -21,7 +21,8 @@ import { useIsClient } from "@/lib/hooks/useIsClient";
 export function DisenoStep() {
   const {
     formData,
-    addPersistedFile,
+    userId,
+    completeUpload,
     removePersistedFile,
     addUploadingFile,
     updateUploadingFile,
@@ -44,73 +45,64 @@ export function DisenoStep() {
 
   const totalFileCount = persistedFiles.length + uploadingFiles.length;
 
+  const runUpload = useCallback(async (item: UploadingFile) => {
+    const { id, file, type, controller } = item;
+    if (controller.signal.aborted) return;
+    updateUploadingFile(id, { status: "uploading", progress: 0, error: undefined });
+    try {
+      const result = await uploadFile({
+        userId,
+        signal: controller.signal,
+        file,
+        fileType: type,
+        onProgress: (progress) => updateUploadingFile(id, { progress }),
+      });
+      if (controller.signal.aborted) return;
+      if (result.success && result.persistedFile) {
+        completeUpload(id, result.persistedFile);
+      } else {
+        updateUploadingFile(id, { status: "failed", error: result.error });
+      }
+    } catch {
+      if (!controller.signal.aborted) updateUploadingFile(id, { status: "failed" });
+    }
+  }, [userId, completeUpload, updateUploadingFile]);
+
   const processFiles = useCallback(
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
-
-      // Validate file count
       const countValidation = validateFileCount(totalFileCount, files.length);
       if (!countValidation.valid) {
         setError(countValidation.error || null);
         return;
       }
-
       setError(null);
-
+      // Register the whole batch before the first await. Changing steps
+      // unmounts this component, but the wizard owns the upload controllers.
+      const batch: UploadingFile[] = [];
       for (const file of files) {
-        // Validate individual file
         const validation = validateFile(file);
         if (!validation.valid) {
           setError(validation.error || null);
           continue;
         }
-
-        const fileType = getFileType(file);
-        const preview = fileType === "image" ? URL.createObjectURL(file) : null;
-        const tempId = `uploading-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-        // Add to uploading files
-        const uploadingFile: UploadingFile = {
-          id: tempId,
+        const type = getFileType(file);
+        const item: UploadingFile = {
+          id: crypto.randomUUID(),
           file,
-          preview,
-          type: fileType,
-          status: "uploading",
+          type,
+          controller: new AbortController(),
+          preview: type === "image" ? URL.createObjectURL(file) : null,
+          status: "pending",
           progress: 0,
           retryCount: 0,
         };
-
-        addUploadingFile(uploadingFile);
-
-        // Start upload
-        const result = await uploadFile({
-          file,
-          fileType,
-          onProgress: (progress) => {
-            updateUploadingFile(tempId, { progress });
-          },
-        });
-
-        if (result.success && result.persistedFile) {
-          // Remove from uploading, add to persisted
-          removeUploadingFile(tempId);
-          addPersistedFile(result.persistedFile);
-        } else {
-          // Mark as failed
-          updateUploadingFile(tempId, {
-            status: "failed",
-            error: result.error,
-          });
-        }
+        batch.push(item);
+        addUploadingFile(item);
       }
+      for (const item of batch) await runUpload(item);
     },
-    [
-      totalFileCount,
-      addUploadingFile,
-      updateUploadingFile,
-      removeUploadingFile,
-      addPersistedFile,
-    ]
+    [totalFileCount, addUploadingFile, runUpload]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -161,43 +153,6 @@ export function DisenoStep() {
     [removePersistedFile]
   );
 
-  const handleRemoveUploading = useCallback(
-    (id: string) => {
-      removeUploadingFile(id);
-    },
-    [removeUploadingFile]
-  );
-
-  const handleRetry = useCallback(
-    async (uploadingFile: UploadingFile) => {
-      updateUploadingFile(uploadingFile.id, {
-        status: "uploading",
-        progress: 0,
-        error: undefined,
-        retryCount: uploadingFile.retryCount + 1,
-      });
-
-      const result = await uploadFile({
-        file: uploadingFile.file,
-        fileType: uploadingFile.type,
-        onProgress: (progress) => {
-          updateUploadingFile(uploadingFile.id, { progress });
-        },
-      });
-
-      if (result.success && result.persistedFile) {
-        removeUploadingFile(uploadingFile.id);
-        addPersistedFile(result.persistedFile);
-      } else {
-        updateUploadingFile(uploadingFile.id, {
-          status: "failed",
-          error: result.error,
-        });
-      }
-    },
-    [updateUploadingFile, removeUploadingFile, addPersistedFile]
-  );
-
   const handleClick = () => {
     fileInputRef.current?.click();
   };
@@ -206,7 +161,7 @@ export function DisenoStep() {
   const allFileNames = [
     ...uploadingFiles.map((f) => ({
       name: f.file.name,
-      isUploading: f.status === "uploading",
+      isUploading: f.status !== "failed",
       isFailed: f.status === "failed",
     })),
     ...persistedFiles.map((f) => ({
@@ -388,7 +343,7 @@ export function DisenoStep() {
                       <div className="flex-shrink-0 flex items-center gap-1">
                         {uploadingFile.status === "failed" && (
                           <button
-                            onClick={() => handleRetry(uploadingFile)}
+                            onClick={() => runUpload(uploadingFile)}
                             className="p-1.5 text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded transition-all"
                             title="Reintentar"
                           >
@@ -398,7 +353,7 @@ export function DisenoStep() {
                           </button>
                         )}
                         <button
-                          onClick={() => handleRemoveUploading(uploadingFile.id)}
+                          onClick={() => removeUploadingFile(uploadingFile.id)}
                           className="p-1.5 text-gray-400 hover:text-red-500 dark:text-gray-500 dark:hover:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-all"
                           title="Eliminar"
                         >

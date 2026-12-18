@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRole } from "@/contexts/RoleContext";
-import { draftFileIds } from "@/components/wizard/FormDataContext";
+import { draftFileIds } from "@/components/wizard/drafts";
 import { requestUploadSweep } from "@/lib/upload/discard";
 
 /**
@@ -11,12 +11,14 @@ import { requestUploadSweep } from "@/lib/upload/discard";
  * src/lib/upload/cleanup.ts. Renders nothing.
  */
 export default function UploadSweep() {
-  const { permissions } = useRole();
+  const { user, permissions } = useRole();
   const canUpload = permissions?.canCreateSheets === true;
 
   useEffect(() => {
-    if (canUpload) requestUploadSweep(draftFileIds());
-  }, [canUpload]);
+    if (!canUpload || !user) return;
+    const keep = draftFileIds(user.id);
+    if (keep) requestUploadSweep(keep);
+  }, [canUpload, user]);
 
   return null;
 }
