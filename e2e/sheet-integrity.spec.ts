@@ -29,6 +29,26 @@ async function review(page: Page, description: string) {
 test.describe("editing", () => {
   test.use({ storageState: authFile("editor") });
 
+  test("two rapid save clicks submit a new sheet only once", async ({ page }) => {
+    const description = `Guardado doble ${crypto.randomUUID()}`;
+    let inserts = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/origin_sheets")) {
+        inserts++;
+      }
+    });
+
+    await page.goto("/");
+    await review(page, description);
+    await save(page).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await page.waitForURL("**/hojas-origen");
+    await expect(sheetRow(page, description)).toHaveCount(1);
+    expect(inserts).toBe(1);
+  });
+
   test("opening another edit cannot redirect a save or clear the other tab's draft", async ({ page, context }) => {
     const a = createSheet();
     const b = createSheet();
