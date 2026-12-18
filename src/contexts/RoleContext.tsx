@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createClient } from '@/app/lib/supabase/client';
 import { UserRole, RolePermissions } from '@/lib/rbac/types';
@@ -38,8 +38,7 @@ interface RoleState {
 
 const SIGNED_OUT: RoleState = { user: null, role: null, permissions: null, noRole: false };
 
-// 'none' when the lookup succeeded and the user has no role; null when the
-// lookup itself failed (the UI then stays permissive and RLS decides).
+// 'none' means no role. A failed lookup returns null and must not open a draft.
 async function fetchUserRole(
   supabase: SupabaseClient,
   userId: string
@@ -73,8 +72,7 @@ async function resolveRoleState(supabase: SupabaseClient): Promise<RoleState> {
   if (userRole && userRole !== 'none') {
     return { user, role: userRole, permissions: getPermissions(userRole), noRole: false };
   }
-  // 'none': no role, no access. null (lookup failed): leave permissions null
-  // so the UI stays permissive; RLS still decides.
+  // Keep lookup errors separate from a confirmed missing role.
   return { user, role: null, permissions: null, noRole: userRole === 'none' };
 }
 
@@ -83,15 +81,19 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [supabase] = useState(createClient);
 
-  // State is only set when the lookup settles, never synchronously.
-  const load = useCallback(
-    () =>
-      resolveRoleState(supabase)
-        .then(setState)
-        .catch((error) => console.error('Error fetching role:', error))
-        .finally(() => setIsLoading(false)),
-    [supabase]
-  );
+  // A slower request for a previous account must never reopen its draft.
+  const generation = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++generation.current;
+    try {
+      const next = await resolveRoleState(supabase);
+      if (request === generation.current) setState(next);
+    } catch (error) {
+      console.error('Error fetching role:', error);
+    } finally {
+      if (request === generation.current) setIsLoading(false);
+    }
+  }, [supabase]);
 
   const refreshRole = useCallback(async () => {
     setIsLoading(true);
@@ -99,23 +101,22 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   useEffect(() => {
-    load();
-
+    // INITIAL_SESSION handles the first lookup as well as later sign-ins.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
+        setState((previous) => previous.user?.id === session.user.id ? previous : SIGNED_OUT);
         refreshRole();
       } else {
+        generation.current++;
         setState(SIGNED_OUT);
         setIsLoading(false);
       }
     });
 
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [supabase, load, refreshRole]);
+    return () => subscription.unsubscribe();
+  }, [supabase, refreshRole]);
 
   return (
     <RoleContext.Provider value={{ ...state, isLoading, refreshRole }}>

@@ -1,13 +1,13 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { openDraft, type Draft } from "@/components/wizard/drafts";
 import Link from "next/link";
 import {
   WizardProvider,
   FormDataProvider,
   useFormData,
   useWizard,
-  clearWizardDraft,
-  useEditingSheetId,
   ProgressBar,
   WizardNavigation,
   WizardContent,
@@ -27,7 +27,6 @@ function LimpiarButton() {
     // Files uploaded for this draft go too; when editing a saved sheet, its
     // own files stay (the delete route keeps files a saved sheet links to).
     discardFiles(formData.diseno.persistedFiles.map((f) => f.id));
-    clearWizardDraft();
     resetForm();
     goToStep(0);
   };
@@ -55,44 +54,38 @@ function LimpiarButton() {
   );
 }
 
-function HomeContent() {
-  const { permissions, isLoading } = useRole();
-  // Saving updates this sheet instead of creating one; "Limpiar" cancels.
-  const editingId = useEditingSheetId();
-
-  // Only block if role is fully resolved AND user explicitly lacks permission
-  // While loading or if permissions are null (query failed), show the wizard
-  const roleResolved = !isLoading && permissions !== null;
-
-  if (roleResolved && !permissions?.canCreateSheets) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
-        <AppHeader />
-        <main className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-12 text-center">
-            <svg className="w-16 h-16 text-gray-300 dark:text-gray-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+function ReadOnly() {
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
+      <AppHeader />
+      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-12 text-center">
+          <svg className="w-16 h-16 text-gray-300 dark:text-gray-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+            Acceso de Solo Lectura
+          </h3>
+          <p className="text-gray-500 dark:text-gray-400 mb-6">
+            No tienes permisos para crear hojas de origen. Puedes consultar las hojas existentes.
+          </p>
+          <Link
+            href="/hojas-origen"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-              Acceso de Solo Lectura
-            </h3>
-            <p className="text-gray-500 dark:text-gray-400 mb-6">
-              No tienes permisos para crear hojas de origen. Puedes consultar las hojas existentes.
-            </p>
-            <Link
-              href="/hojas-origen"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              Ver Hojas de Origen
-            </Link>
-          </div>
-        </main>
-      </div>
-    );
-  }
+            Ver Hojas de Origen
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function HomeContent() {
+  const { edit } = useFormData();
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
@@ -103,7 +96,7 @@ function HomeContent() {
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-              {editingId ? "Editar Hoja de Origen" : "Crear Hoja de Origen"}
+              {edit ? "Editar Hoja de Origen" : "Crear Hoja de Origen"}
             </h2>
             <div className="flex items-center gap-2">
               <LimpiarButton />
@@ -161,15 +154,34 @@ function HomeContent() {
   );
 }
 
-export default function Home() {
-  const { noRole } = useRole();
-  if (noRole) return <NoRoleNotice />;
+function UserWizard({ userId }: { userId: string }) {
+  const [active, setActive] = useState<{ key: string; draft: Draft | null } | "unavailable" | null>(null);
+  useEffect(() => openDraft(userId, setActive), [userId]);
 
+  if (!active) return null;
+  if (active === "unavailable") {
+    return (
+      <>
+        <AppHeader />
+        <p role="alert" className="p-6">
+          No se pudo abrir el borrador. Permite el almacenamiento de este sitio y recarga la página.
+        </p>
+      </>
+    );
+  }
   return (
-    <WizardProvider>
-      <FormDataProvider>
+    <WizardProvider key={active.key} initialStep={active.draft?.step}>
+      <FormDataProvider userId={userId} draftKey={active.key} draft={active.draft}>
         <HomeContent />
       </FormDataProvider>
     </WizardProvider>
   );
+}
+
+export default function Home() {
+  const { user, noRole, permissions } = useRole();
+  if (noRole) return <NoRoleNotice />;
+  if (!user) return null;
+  if (!permissions?.canCreateSheets) return <ReadOnly />;
+  return <UserWizard key={user.id} userId={user.id} />;
 }

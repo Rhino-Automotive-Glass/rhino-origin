@@ -18,6 +18,7 @@ export interface PersistedFile {
 
 // File being uploaded (in-memory state)
 export interface UploadingFile {
+  controller: AbortController;
   id: string;
   file: File;
   preview: string | null;

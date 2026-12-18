@@ -5,6 +5,8 @@ interface SheetSummaryProps {
 }
 
 export function SheetSummary({ originSheet }: SheetSummaryProps) {
+  const { Barrenos, Serigrafia, Diseno } = originSheet;
+  const { defroster } = Serigrafia;
   const espesoresArr = originSheet.Preparacion.espesores.filter((e) => e !== "otro");
   if (originSheet.Preparacion.espesorCustom) {
     espesoresArr.push(originSheet.Preparacion.espesorCustom);
@@ -25,8 +27,8 @@ export function SheetSummary({ originSheet }: SheetSummaryProps) {
       {/* Metadata */}
       <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 rounded-lg px-4 py-3">
         <div className="space-y-1">
-          <div>Fecha: {originSheet.metadata.fechaFormateada}</div>
-          <div>Creado Por: {originSheet.metadata.creadoPor}</div>
+          <div>Fecha: {originSheet.metadata.fechaFormateada || "—"}</div>
+          <div>Creado Por: {originSheet.metadata.creadoPor || "—"}</div>
           <div>Verificado Por: {originSheet.metadata.verificadoPor || "—"}</div>
         </div>
       </div>
@@ -61,14 +63,18 @@ export function SheetSummary({ originSheet }: SheetSummaryProps) {
           Diseño
         </div>
         <div className="mt-2">
-          {originSheet.Diseno.archivos.length > 0 ? (
+          {Diseno.archivos === null ? (
+            <div>Sin datos</div>
+          ) : Diseno.archivos.length > 0 ? (
             <div className="space-y-1">
-              {originSheet.Diseno.archivos.map((archivo) => (
+              {Diseno.archivos.map((archivo) => (
                 <div key={archivo.id}>
-                  {archivo.nombre}{" "}
-                  <span className="text-gray-400 dark:text-gray-500">
-                    ({archivo.tipo})
-                  </span>
+                  {archivo.nombre || "Archivo sin nombre"}
+                  {archivo.tipo && (
+                    <span className="text-gray-400 dark:text-gray-500">
+                      {" "}({archivo.tipo})
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -107,10 +113,13 @@ export function SheetSummary({ originSheet }: SheetSummaryProps) {
           Barrenos
         </div>
         <div className="mt-2">
-          {originSheet.Barrenos.aplica ? (
+          {Barrenos.aplica === false ? (
+            <div>No aplica</div>
+          ) : Barrenos.aplica || Barrenos.barrenos.length || Barrenos.cantidad !== null ? (
             <div className="space-y-1">
-              <div>Cantidad: {originSheet.Barrenos.cantidad}</div>
-              {originSheet.Barrenos.barrenos.map((b) => (
+              {Barrenos.aplica === null && <div>Aplicación: Sin datos</div>}
+              <div>Cantidad: {Barrenos.cantidad ?? "—"}</div>
+              {Barrenos.barrenos.map((b) => (
                 <div key={b.numero} className="ml-3">
                   Barreno {b.numero}: X {b.posicionX || "—"}, Y{" "}
                   {b.posicionY || "—"}, D {b.diametro || "—"} mm
@@ -118,7 +127,7 @@ export function SheetSummary({ originSheet }: SheetSummaryProps) {
               ))}
             </div>
           ) : (
-            <div>No aplica</div>
+            <div>Sin datos</div>
           )}
         </div>
       </div>
@@ -142,22 +151,19 @@ export function SheetSummary({ originSheet }: SheetSummaryProps) {
           Serigrafía
         </div>
         <div className="mt-2">
-          {originSheet.Serigrafia.aplica ? (
+          {Serigrafia.aplica === false ? (
+            <div>No aplica</div>
+          ) : Serigrafia.aplica || Serigrafia.color || defroster.aplica !== null || defroster.area ? (
             <div className="space-y-1">
-              <div>Color: {originSheet.Serigrafia.color || "—"}</div>
+              {Serigrafia.aplica === null && <div>Aplicación: Sin datos</div>}
+              <div>Color: {Serigrafia.color || "—"}</div>
               <div>
-                Defroster:{" "}
-                {originSheet.Serigrafia.defroster.aplica
-                  ? `Aplica${
-                      originSheet.Serigrafia.defroster.area
-                        ? ` — Área: ${originSheet.Serigrafia.defroster.area}`
-                        : ""
-                    }`
-                  : "No aplica"}
+                Defroster: {defroster.aplica === null ? "Sin datos" : defroster.aplica ? "Aplica" : "No aplica"}
+                {defroster.aplica !== false && defroster.area && ` — Área: ${defroster.area}`}
               </div>
             </div>
           ) : (
-            <div>No aplica</div>
+            <div>Sin datos</div>
           )}
         </div>
       </div>

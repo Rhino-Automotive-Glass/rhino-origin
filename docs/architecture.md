@@ -34,8 +34,9 @@ flowchart LR
   Catalog, Plan, Stock, Origin). Origin owns two tables in it; users and roles
   belong to Rhino Access. Every query runs as the signed-in user, under row
   level security (RLS). The app holds no service key.
-- **Vercel Blob** holds the design files in a private store. Browsers never
-  get a file URL: files are read through `GET /api/upload/<id>`.
+- **Vercel Blob** holds the design files in a private store. The private URL
+  in sheet metadata cannot serve bytes on its own. Files are read through
+  `GET /api/upload/<id>`.
 - **Rhino Code** owns the product catalog. `/api/products/search` forwards the
   search with the user's own access token.
 
@@ -72,6 +73,7 @@ erDiagram
 
   ORIGIN_SHEETS {
     text id PK "os_<ms>_<random>"
+    uuid revision "rotated on every write"
     uuid user_id FK "creator; null once the user is deleted"
     text rhino_code
     text descripcion
@@ -82,7 +84,8 @@ erDiagram
   }
   DISENO_FILES {
     uuid id PK
-    uuid user_id FK "uploader"
+    uuid user_id FK "nullable uploader"
+    uuid storage_owner_id "original uploader for pathname validation"
     text blob_pathname "diseno/<uploader id>/<name>"
     text blob_url
     text filename
@@ -100,11 +103,21 @@ erDiagram
 `Pulido`, `Barrenos`, `Marca`, `Serigrafia`, `Templado`, `Observaciones`. The
 code, description and external key live in their own columns, not in `data`.
 
+`src/lib/originSheet/normalize.ts` reads the stored JSON for the list,
+summary and edit form. Older sheets may omit metadata, whole steps or
+nested fields. The summary distinguishes unknown applicability from an
+explicit `false`. Viewing a sheet leaves its JSON untouched. QA verification
+uses the original JSON so it also preserves fields the client does not know.
+
 The link from a sheet to its files is only that JSON list: there is no
 foreign key. Code that deletes files first checks that no saved sheet still
 lists them (`data @> {"Diseno":{"archivos":[{"id":…}]}}`).
 
 Deleting a user keeps their sheets and files (`user_id` becomes null).
+The database stamps `diseno_files.storage_owner_id` at insert and preserves
+it through account deletion. RLS still controls access through `user_id`.
+Admins can read retained files when the path matches the original UUID.
+Pre-migration rows with no provable uploader or no owner prefix stay blocked.
 
 ## Who may do what
 
@@ -141,14 +154,28 @@ that prefix, and a check constraint on `diseno_files` requires it.
 
 ## Saving a sheet
 
-The wizard keeps a draft in `localStorage` as you type (header, steps, current
-step, uploaded files), so it survives reloads on the same browser. Saving
-writes straight to Supabase from the browser (`ReviewModal.tsx`):
+The wizard waits for the signed-in editor. It stores the form, step, edit
+target, revision and original file IDs in one account-scoped localStorage
+record per draft. Session storage selects the active draft in each tab.
+Web Locks keep the same draft from opening in two tabs. A fresh tab can
+recover the most recently saved available draft for that user. Old drafts
+without an account association are never adopted. These keys isolate app
+state, but anyone with access to the browser profile can inspect local data.
 
-- **New sheet:** insert with id `os_<Date.now()>_<random>`.
-- **Edit:** update by id. RLS turns a forbidden update into zero rows, so the
-  app checks the row count and keeps the draft if nothing was saved. Files the
-  edit dropped are then deleted.
+The wizard registers each upload batch before starting it. Pending and
+failed files block review. Reloading retains interrupted filenames until
+the user uploads them again or explicitly discards them.
+
+- **New sheet** — insert with id `os_<Date.now()>_<random>`.
+- **Edit** — `ReviewModal` writes the reviewed ID and requires the draft's
+  original revision. Only a successful update clears that draft and discards
+  removed files.
+- **QA** — verification and unverification require the displayed revision on
+  both read and update. On conflict the reviewer must reload and review again.
+
+The database assigns a new UUID revision on every write after the verification
+guard runs. No client timestamp is used for conflict detection. Apply
+`20261218151611_origin_sheet_revision_and_file_owner.sql` before deployment.
 
 ## A design file's life
 
@@ -193,7 +220,7 @@ Once a day per browser, `UploadSweep` calls `POST /api/upload/cleanup`, which
 deletes (`src/lib/upload/cleanup.ts`):
 
 - `diseno_files` rows older than 30 days that no saved sheet links to, except
-  the ids in this browser's own draft;
+  IDs from the signed-in user's drafts in this browser;
 - blobs older than 24 hours that have no row (an upload that never finished).
 
 Editors sweep their own files, admins everyone's. It runs with the user's

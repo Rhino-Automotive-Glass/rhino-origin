@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import type { FileType, PersistedFile, UploadingFile } from "@/types/upload";
 import type { OriginSheet } from "@/types/originSheet";
-import { discardFiles } from "@/lib/upload/discard";
+import { clearDraft, startDraft, type Draft, type EditTarget } from "./drafts";
+import { useWizard } from "./WizardContext";
 
 // Preparacion Step Data
 type EspesorOption = "4" | "5" | "6" | "otro";
@@ -89,7 +90,7 @@ interface OriginSheetInfo {
 }
 
 // All Form Data
-interface FormData {
+export interface WizardData {
   originSheetInfo: OriginSheetInfo;
   preparacion: PreparacionData;
   diseno: DisenoData;
@@ -103,10 +104,17 @@ interface FormData {
 }
 
 interface FormDataContextType {
-  formData: FormData;
+  formData: WizardData;
+  userId: string;
+  edit: EditTarget | null;
+  lastSaved: Date | null;
+  storageFailed: boolean;
+  interrupted: string[];
+  dismissInterrupted: () => void;
+  finishDraft: () => void;
   updateOriginSheetInfo: (data: Partial<OriginSheetInfo>) => void;
   updatePreparacion: (data: Partial<PreparacionData>) => void;
-  addPersistedFile: (file: PersistedFile) => void;
+  completeUpload: (id: string, file: PersistedFile) => void;
   removePersistedFile: (id: string) => void;
   addUploadingFile: (file: UploadingFile) => void;
   updateUploadingFile: (id: string, updates: Partial<UploadingFile>) => void;
@@ -121,76 +129,26 @@ interface FormDataContextType {
   resetForm: () => void;
 }
 
-const DRAFT_STORAGE_KEY = "rhino-origin-wizard-draft";
-const STEP_STORAGE_KEY = "rhino-origin-wizard-step";
-const HEADER_STORAGE_KEY = "rhino-origin-sheet-info";
-export const EDITING_SHEET_KEY = "rhino-origin-editing-sheet";
-export const EDITING_ID_KEY = "rhino-origin-editing-id";
-/** metadata of the sheet being edited: its creator and creation date stay. */
-export const EDITING_META_KEY = "rhino-origin-editing-meta";
-
-const EDITING_CHANGE_EVENT = "rhino-origin-editing-change";
-
-export function clearWizardDraft() {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem(DRAFT_STORAGE_KEY);
-    localStorage.removeItem(STEP_STORAGE_KEY);
-    localStorage.removeItem(HEADER_STORAGE_KEY);
-    localStorage.removeItem(EDITING_SHEET_KEY);
-    localStorage.removeItem(EDITING_ID_KEY);
-    localStorage.removeItem(EDITING_META_KEY);
-    window.dispatchEvent(new Event(EDITING_CHANGE_EVENT));
-  }
-}
-
-/** Ids of the files in the saved draft (uploaded, not yet in a sheet). */
-export function draftFileIds(): string[] {
-  try {
-    const draft = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || "null");
-    const files: unknown = draft?.diseno?.persistedFiles;
-    return Array.isArray(files)
-      ? files.map((f) => f?.id).filter((id): id is string => typeof id === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Clears a pending edit before a new sheet is started, so the new sheet is
- * not saved over the one that was being edited. A draft of a new sheet is
- * kept. Files uploaded during the dropped edit are deleted; the sheet's own
- * files stay (the delete route keeps files a saved sheet links to).
- */
-export function startNewSheet() {
-  if (typeof window !== "undefined" && localStorage.getItem(EDITING_ID_KEY)) {
-    discardFiles(draftFileIds());
-    clearWizardDraft();
-  }
-}
-
-function subscribeEditing(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(EDITING_CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(EDITING_CHANGE_EVENT, onChange);
-  };
-}
-
-/** Id of the saved sheet the wizard is editing, or null for a new sheet. */
-export function useEditingSheetId(): string | null {
-  return useSyncExternalStore(
-    subscribeEditing,
-    () => localStorage.getItem(EDITING_ID_KEY),
-    () => null
-  );
+export function startEditing(userId: string, sheet: OriginSheet & { revision: string }) {
+  const form = mapOriginSheetToFormData(sheet);
+  startDraft(userId, {
+    edit: {
+      id: sheet.id,
+      revision: sheet.revision,
+      metadata: sheet.metadata,
+      fileIds: form.diseno.persistedFiles.map((file) => file.id),
+    },
+    form,
+    step: 0,
+    interrupted: [],
+    savedAt: Date.now(),
+  });
 }
 
 // Maps a saved OriginSheet back into the shape FormDataContext expects. The
 // sheet comes from JSON (older sheets may lack sections), so every field is
 // optional and the option fields are narrowed back to the form's unions.
-function mapOriginSheetToFormData(sheet: Partial<OriginSheet>): FormData {
+function mapOriginSheetToFormData(sheet: Partial<OriginSheet>): WizardData {
   return {
     originSheetInfo: {
       rhinoCode: sheet.InformacionOrigen?.rhinoCode || "",
@@ -262,7 +220,7 @@ function mapOriginSheetToFormData(sheet: Partial<OriginSheet>): FormData {
   };
 }
 
-const initialFormData: FormData = {
+const initialFormData: WizardData = {
   originSheetInfo: {
     rhinoCode: "",
     descripcion: "",
@@ -315,71 +273,61 @@ const initialFormData: FormData = {
   },
 };
 
-const FormDataContext = createContext<FormDataContextType>({
-  formData: initialFormData,
-  updateOriginSheetInfo: () => {},
-  updatePreparacion: () => {},
-  addPersistedFile: () => {},
-  removePersistedFile: () => {},
-  addUploadingFile: () => {},
-  updateUploadingFile: () => {},
-  removeUploadingFile: () => {},
-  updateCorte: () => {},
-  updateBarrenos: () => {},
-  updateTemplado: () => {},
-  updatePulido: () => {},
-  updateSerigrafia: () => {},
-  updateMarca: () => {},
-  updateObservaciones: () => {},
-  resetForm: () => {},
-});
+const FormDataContext = createContext<FormDataContextType | undefined>(undefined);
 
-export function FormDataProvider({ children }: { children: ReactNode }) {
-  const [formData, setFormData] = useState<FormData>(initialFormData);
-  const [initialized, setInitialized] = useState(false);
+interface FormDataProviderProps {
+  userId: string;
+  draftKey: string;
+  draft: Draft | null;
+  children: ReactNode;
+}
 
-  // Restore from localStorage on mount: editing sheet takes priority over draft.
-  // This has to run after hydration (the server has no localStorage), and the
-  // restored data then becomes ordinary editable state, so it is set here
-  // rather than read through useSyncExternalStore.
+export function FormDataProvider({ userId, draftKey, draft, children }: FormDataProviderProps) {
+  const { currentStep } = useWizard();
+  const [formData, setFormData] = useState(draft?.form ?? initialFormData);
+  const [edit, setEdit] = useState(draft?.edit ?? null);
+  const [interrupted, setInterrupted] = useState(draft?.interrupted ?? []);
+  const [lastSaved, setLastSaved] = useState<Date | null>(() => draft ? new Date(draft.savedAt) : null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const finished = useRef(false);
+  const [uploads] = useState(() => new Map<string, UploadingFile>());
+
+  const cancelUploads = useCallback(() => {
+    for (const file of uploads.values()) {
+      file.controller.abort();
+      if (file.preview) URL.revokeObjectURL(file.preview);
+    }
+    uploads.clear();
+  }, [uploads]);
+  useEffect(() => cancelUploads, [cancelUploads]);
+
+  const finishDraft = useCallback(() => {
+    finished.current = true;
+    clearDraft(userId, draftKey);
+  }, [userId, draftKey]);
+
+  // Header, step and target travel with the same snapshot. File objects
+  // cannot survive reload, so require a decision about any unfinished files.
   useEffect(() => {
-    try {
-      const editing = localStorage.getItem(EDITING_SHEET_KEY);
-      if (editing) {
-        const sheet = JSON.parse(editing);
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-time restore, see above
-        setFormData((prev) => ({ ...prev, ...mapOriginSheetToFormData(sheet) }));
-        localStorage.removeItem(EDITING_SHEET_KEY);
-      } else {
-        const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
-        if (saved) {
-          const draft = JSON.parse(saved);
-          setFormData((prev) => ({
-            ...prev,
-            ...draft,
-            diseno: {
-              ...prev.diseno,
-              persistedFiles: draft.diseno?.persistedFiles ?? prev.diseno.persistedFiles,
-            },
-          }));
-        }
-      }
-    } catch {}
-    setInitialized(true);
-  }, []);
-
-  // Persist draft to localStorage whenever form data changes
-  useEffect(() => {
-    if (!initialized) return;
-    // The header (originSheetInfo) has its own storage key; uploads in
-    // progress cannot be restored.
-    const draft = {
-      ...formData,
-      originSheetInfo: undefined,
-      diseno: { persistedFiles: formData.diseno.persistedFiles },
+    if (finished.current || (formData === initialFormData && currentStep === 0)) return;
+    const savedAt = Date.now();
+    const snapshot: Draft = {
+      form: { ...formData, diseno: { ...formData.diseno, uploadingFiles: [] } },
+      step: currentStep,
+      edit,
+      interrupted: [...interrupted, ...formData.diseno.uploadingFiles.map((item) => item.file.name)],
+      savedAt,
     };
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-  }, [formData, initialized]);
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(snapshot));
+    } catch {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- report browser storage failure
+      setStorageFailed(true);
+      return;
+    }
+    setStorageFailed(false);
+    setLastSaved(new Date(savedAt));
+  }, [formData, currentStep, edit, draftKey, interrupted]);
 
   const updateOriginSheetInfo = useCallback((data: Partial<OriginSheetInfo>) => {
     setFormData((prev) => ({
@@ -401,15 +349,23 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const addPersistedFile = useCallback((file: PersistedFile) => {
+  const completeUpload = useCallback((id: string, file: PersistedFile) => {
+    const pending = uploads.get(id);
+    if (!pending) return;
+    if (pending.preview) URL.revokeObjectURL(pending.preview);
+    uploads.delete(id);
+    setInterrupted((names) => {
+      const index = names.indexOf(pending.file.name);
+      return index < 0 ? names : names.filter((_, i) => i !== index);
+    });
     setFormData((prev) => ({
       ...prev,
       diseno: {
-        ...prev.diseno,
+        uploadingFiles: prev.diseno.uploadingFiles.filter((item) => item.id !== id),
         persistedFiles: [...prev.diseno.persistedFiles, file],
       },
     }));
-  }, []);
+  }, [uploads]);
 
   const removePersistedFile = useCallback((id: string) => {
     setFormData((prev) => ({
@@ -422,6 +378,7 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addUploadingFile = useCallback((file: UploadingFile) => {
+    uploads.set(file.id, file);
     setFormData((prev) => ({
       ...prev,
       diseno: {
@@ -429,7 +386,7 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
         uploadingFiles: [...prev.diseno.uploadingFiles, file],
       },
     }));
-  }, []);
+  }, [uploads]);
 
   const updateUploadingFile = useCallback((id: string, updates: Partial<UploadingFile>) => {
     setFormData((prev) => ({
@@ -444,20 +401,18 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const removeUploadingFile = useCallback((id: string) => {
-    setFormData((prev) => {
-      const fileToRemove = prev.diseno.uploadingFiles.find((f) => f.id === id);
-      if (fileToRemove?.preview) {
-        URL.revokeObjectURL(fileToRemove.preview);
-      }
-      return {
-        ...prev,
-        diseno: {
-          ...prev.diseno,
-          uploadingFiles: prev.diseno.uploadingFiles.filter((f) => f.id !== id),
-        },
-      };
-    });
-  }, []);
+    const file = uploads.get(id);
+    file?.controller.abort();
+    if (file?.preview) URL.revokeObjectURL(file.preview);
+    uploads.delete(id);
+    setFormData((prev) => ({
+      ...prev,
+      diseno: {
+        ...prev.diseno,
+        uploadingFiles: prev.diseno.uploadingFiles.filter((item) => item.id !== id),
+      },
+    }));
+  }, [uploads]);
 
   const updatePulido = useCallback((data: Partial<PulidoData>) => {
     setFormData((prev) => ({
@@ -530,8 +485,14 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetForm = useCallback(() => {
+    cancelUploads();
+    localStorage.removeItem(draftKey);
     setFormData(initialFormData);
-  }, []);
+    setEdit(null);
+    setInterrupted([]);
+    setLastSaved(null);
+    setStorageFailed(false);
+  }, [cancelUploads, draftKey]);
 
   return (
     <FormDataContext.Provider
@@ -539,7 +500,14 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
         formData,
         updateOriginSheetInfo,
         updatePreparacion,
-        addPersistedFile,
+        userId,
+        edit,
+        lastSaved,
+        storageFailed,
+        interrupted,
+        dismissInterrupted: () => setInterrupted([]),
+        finishDraft,
+        completeUpload,
         removePersistedFile,
         addUploadingFile,
         updateUploadingFile,
@@ -560,5 +528,7 @@ export function FormDataProvider({ children }: { children: ReactNode }) {
 }
 
 export function useFormData() {
-  return useContext(FormDataContext);
+  const context = useContext(FormDataContext);
+  if (!context) throw new Error("useFormData requires FormDataProvider");
+  return context;
 }
