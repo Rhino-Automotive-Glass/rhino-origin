@@ -88,6 +88,7 @@ never an identity inferred from the path. Unknown legacy owners stay blocked.
 
 | Symptom | Cause | Do |
 | --- | --- | --- |
+| Sheet deletion returns 409 / 23503 (`tasks_origin_sheet_id_fkey`) | A Rhino Plan task still references the sheet, even if completed | Have an administrator review the links. Keep the sheet and files intact on conflict. |
 | Save/delete "succeeds" but nothing changed | RLS turns forbidden UPDATE/DELETE into **0 rows, no error** | `.select("id")` and treat 0 rows as failure (as `ReviewModal` does) |
 | Verification disappears after an edit | Trigger clears it on any non-verify update | Intended; don't work around it |
 | `Verify an origin sheet in its own update…` | Edit and verify in one update | Two updates |

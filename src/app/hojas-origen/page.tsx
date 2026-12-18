@@ -96,6 +96,13 @@ export default function HojasOrigenPage() {
         .eq("id", id)
         .select("id");
 
+      if (error?.code === "23503") {
+        const linkedToPlan = error.message.includes("tasks_origin_sheet_id_fkey");
+        setActionError(linkedToPlan
+          ? "No puedes eliminar esta hoja de origen porque se está usando en Rhino Plan."
+          : "No se eliminó la hoja porque otros registros la utilizan. Pide a un administrador que revise los vínculos.");
+        return;
+      }
       if (error) throw error;
       // RLS turns a forbidden delete into zero rows, not an error.
       if (!deleted || deleted.length === 0) throw new Error("No rows deleted");
@@ -217,7 +224,11 @@ export default function HojasOrigenPage() {
         </div>
 
         {actionError && (
-          <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+          <div
+            role="alert"
+            ref={(node) => node?.scrollIntoView({ block: "nearest" })}
+            className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
+          >
             <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
           </div>
         )}
