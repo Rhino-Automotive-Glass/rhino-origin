@@ -151,8 +151,10 @@ goes back to the form; **Guardar** saves it and takes you to the list.
 - **🗑 Eliminar** asks for confirmation, then deletes the sheet and its design
   files. This cannot be undone.
 
-Editors can edit and delete only the sheets they created; admins can edit and
-delete any sheet.
+Editors can edit and delete their own sheets. Admins can also edit and delete
+other users’ sheets. A linked **Rhino Plan** task blocks deletion for both
+roles, even after completion. The sheet and its files stay intact. Ask an
+administrator to review the task links before retrying.
 
 ## QA verification
 
