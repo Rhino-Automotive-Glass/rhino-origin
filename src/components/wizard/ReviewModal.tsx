@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/app/lib/supabase/client";
@@ -18,11 +18,14 @@ interface ReviewModalProps {
 export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
   const isClient = useIsClient();
   const { edit, userId, finishDraft } = useFormData();
+  const saveLocked = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   const handleGuardar = async () => {
+    if (saveLocked.current) return;
+    saveLocked.current = true;
     setIsSaving(true);
     setError(null);
 
@@ -71,18 +74,26 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
             data: sheetData,
           });
 
+        if (insertError?.code === "23505") {
+          throw new Error("No se pudo guardar porque ya existe una hoja con ese identificador. Revisa la lista en otra pestaña. Conservamos tu borrador.");
+        }
         if (insertError) throw insertError;
       }
-
-      // Saved: drop the draft and the edit state, so returning to the form
-      // starts a new sheet instead of showing (and re-saving) this one.
-      finishDraft();
-      router.push("/hojas-origen");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al guardar");
-    } finally {
+      saveLocked.current = false;
       setIsSaving(false);
+      return;
     }
+
+    // Keep saving locked until this review unmounts. The database already
+    // accepted the write, even if local storage is blocked.
+    try {
+      finishDraft();
+    } catch (err) {
+      console.warn("Could not clear the saved sheet's draft:", err);
+    }
+    router.push("/hojas-origen");
   };
 
   if (!isClient) return null;
@@ -109,7 +120,7 @@ export function ReviewModal({ originSheet, onClose }: ReviewModalProps) {
 
         {/* Error */}
         {error && (
-          <div className="mx-6 px-4 py-2 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg">
+          <div role="alert" className="mx-6 px-4 py-2 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg">
             <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
           </div>
         )}
