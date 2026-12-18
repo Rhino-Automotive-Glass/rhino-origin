@@ -15,3 +15,6 @@ export const authFile = (role: Role) => `playwright/.auth/${role}.json`;
 
 /** The sheet the seed creates for editor2, with one design file. */
 export const SEEDED_SHEET = { id: "HO-E2E-OTRO", rhinoCode: "E2E-OTRO" } as const;
+
+/** localStorage key of the app's last abandoned-upload sweep (src/lib/upload/discard.ts). */
+export const SWEEP_AT_KEY = "rhino-origin-upload-sweep-at";

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme";
 import { RoleProvider } from "@/contexts/RoleContext";
+import UploadSweep from "@/components/UploadSweep";
 import { Analytics } from '@vercel/analytics/next';
 
 const geistSans = Geist({
@@ -40,6 +41,7 @@ export default function RootLayout({
         <ThemeProvider>
           <RoleProvider>
             {children}
+            <UploadSweep />
           </RoleProvider>
         </ThemeProvider>
         <Analytics />
