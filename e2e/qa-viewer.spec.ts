@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { sql } from "./local-supabase";
 import { authFile, SEEDED_SHEET, USERS } from "./users";
 import { enabledCheckboxes, q, sheetRow } from "./helpers";
@@ -34,6 +35,20 @@ test.describe("quality assurance", () => {
 
 test.describe("viewer", () => {
   test.use({ storageState: authFile("viewer") });
+
+  test("downloads a sheet summary as a PDF", async ({ page }) => {
+    await page.goto("/hojas-origen");
+    const row = sheetRow(page, SEEDED_SHEET.rhinoCode);
+    const downloading = page.waitForEvent("download");
+    await row.getByRole("button", { name: "Descargar PDF" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(`hoja-de-origen-${SEEDED_SHEET.rhinoCode}.pdf`);
+    const pdf = await readFile(await download.path(), "latin1");
+    expect(pdf).toMatch(/^%PDF-/);
+    expect(pdf).toContain(SEEDED_SHEET.rhinoCode);
+    expect(pdf).toContain("Preparación");
+    expect(pdf).toContain("Observaciones");
+  });
 
   test("only reads", async ({ page }) => {
     await page.goto("/hojas-origen");

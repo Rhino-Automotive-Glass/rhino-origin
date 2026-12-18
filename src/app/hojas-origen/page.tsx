@@ -51,6 +51,7 @@ export default function HojasOrigenPage() {
   const [sheets, setSheets] = useState<SheetWithOwner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [verificandoId, setVerificandoId] = useState<string | null>(null);
   const [viewingSheet, setViewingSheet] = useState<SheetWithOwner | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -64,6 +65,20 @@ export default function HojasOrigenPage() {
 
   const canDeleteSheet = (sheet: SheetWithOwner) =>
     permissions?.canDeleteAllSheets || (permissions?.canDeleteOwnSheets && isOwner(sheet));
+
+  const handleDownload = async (sheet: OriginSheet) => {
+    setActionError(null);
+    setDownloadingId(sheet.id);
+    try {
+      const { downloadSheetPdf } = await import("@/lib/originSheet/downloadPdf");
+      downloadSheetPdf(sheet);
+    } catch (error) {
+      console.error("Error downloading origin sheet:", error);
+      setActionError("No se pudo descargar la hoja en PDF. Inténtalo de nuevo.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const handleEdit = (sheet: SheetWithOwner) => {
     if (!confirm("Editar esta hoja de origen reemplazará cualquier información que hayas ingresado actualmente en el formulario. ¿Deseas continuar?")) return;
@@ -435,6 +450,18 @@ export default function HojasOrigenPage() {
                                 strokeWidth={2}
                                 d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
                               />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDownload(sheet)}
+                            disabled={downloadingId !== null}
+                            aria-label="Descargar PDF"
+                            title={downloadingId === sheet.id ? "Generando PDF…" : "Descargar PDF"}
+                            className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-50 transition-colors"
+                          >
+                            <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5" />
                             </svg>
                           </button>
                           {canEditSheet(sheet) && (
