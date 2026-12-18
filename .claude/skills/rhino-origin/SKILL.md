@@ -35,7 +35,7 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
 | Path | What |
 | --- | --- |
 | `src/app/page.tsx` | Create/edit sheet: header + wizard. Read-only roles see *Acceso de Solo Lectura* |
-| `src/app/hojas-origen/page.tsx` | List, summary, edit, delete, QA verify (browser → Supabase directly) |
+| `src/app/hojas-origen/page.tsx` | List, summary, PDF download, edit, delete, QA verify (browser → Supabase directly) |
 | `src/components/wizard/` | `FormDataContext` (form and upload state), `drafts.ts` (account and tab isolation), `WizardContext` (step order), `WizardNavigation` (builds sheet JSON), `ReviewModal` (saves), `SheetSummary` |
 | `src/components/steps/<Name>Step.tsx` | One component per step |
 | `src/types/originSheet.ts` | Saved JSON shape of a sheet |
@@ -109,7 +109,7 @@ never an identity inferred from the path. Unknown legacy owners stay blocked.
    `initialFormData`, and `mapOriginSheetToFormData` (default when missing).
 3. `src/components/steps/<Step>Step.tsx`: the input (Spanish label).
 4. `WizardNavigation.tsx`: copy it into the sheet JSON.
-5. `SheetSummary.tsx`: show it (used by review and list summary).
+5. `src/lib/originSheet/summary.ts`: show it in review, list summaries and downloaded PDFs.
 6. Optionally `supabase/demo/seed.sql`, a test in `e2e/editor.spec.ts`, and
    `npm run docs:screenshots` if the screens changed.
 No migration needed: steps live in `data` jsonb.

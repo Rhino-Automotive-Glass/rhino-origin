@@ -145,6 +145,9 @@ goes back to the form; **Guardar** saves it and takes you to the list.
 
   ![Sheet summary](images/sheet-summary.png)
 
+- **Descargar PDF** saves the sheet summary, including its verification
+  details and design filenames. Use the sheet editor to access the individual
+  design files if your role and file ownership allow it.
 - **✏️ Editar** opens the sheet in the form. Saving updates the same sheet and
   clears its QA verification: a changed sheet needs verifying again. Files
   you removed from it are deleted once you save. Starting a new sheet while
