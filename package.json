@@ -12,7 +12,10 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "e2e:db": "bash scripts/e2e-db.sh",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:db": "bash scripts/demo-db.sh",
+    "demo": "bash scripts/demo.sh",
+    "docs:screenshots": "bash scripts/demo-db.sh && playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
     "@rhino-automotive-glass/auth-ui": "^0.9.2",
