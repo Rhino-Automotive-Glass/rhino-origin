@@ -117,8 +117,7 @@ browser untouched for 30 days loses its files. See `src/lib/upload/cleanup.ts`.
 Playwright tests in `e2e/` sign in as each role and use the app the way people
 do: create, edit and delete sheets, verify them as QA, read-only access, file
 cleanup when sheets are deleted or edited, the abandoned-upload sweep, the
-login page and the security headers, and who may open a design file. Uploads
-to Vercel Blob are not covered (they need the real store).
+login page and the security headers, and who may open a design file.
 
 They run against a throwaway **local** Supabase in Docker, never the shared
 project:
@@ -133,6 +132,17 @@ project:
 
 Needs Docker, the Supabase CLI and `psql`. Stop the stack with `supabase stop`.
 `npm run demo:db` loads the same database plus `supabase/demo/seed.sql`.
+
+**Design files.** In CI the app stores files in `rhino-origin-e2e`, a private
+Blob store used only by these tests, whose read-write token is the
+`E2E_BLOB_READ_WRITE_TOKEN` secret (Actions and Dependabot). There the tests
+also upload a file through the wizard, open it through the app and check its
+blob goes with the sheet, and the sweep removes blobs. Without the token, as
+on a laptop or in a pull request from a fork, the app has no store: file reads
+stop at 503 and the store-backed tests are skipped. To run them locally, set
+`E2E_BLOB_READ_WRITE_TOKEN` (Vercel: project env, Development). The tests
+refuse any other store's token, and never pass `DESIGN_READ_WRITE_TOKEN` to
+the app under test.
 
 ## CI and dependencies
 

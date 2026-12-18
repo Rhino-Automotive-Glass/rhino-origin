@@ -104,6 +104,11 @@ jobs:
 
       - name: Run Playwright tests
         run: npm run test:e2e
+        env:
+          # The CI-only private Blob store rhino-origin-e2e. Secrets are not
+          # passed to pull requests from forks: there the store-backed tests
+          # are skipped and file reads stop at 503, as without a store.
+          E2E_BLOB_READ_WRITE_TOKEN: ${{ secrets.E2E_BLOB_READ_WRITE_TOKEN }}
 
       - uses: actions/upload-artifact@v4
         if: ${{ failure() }}

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { localSupabaseEnv } from "./e2e/local-supabase";
+import { e2eBlobToken } from "./e2e/blob-store";
 
 /**
  * End-to-end tests against a LOCAL Supabase loaded by `npm run e2e:db`
@@ -41,6 +42,9 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 300_000,
-    env: localSupabaseEnv(),
+    // The app's design-file store is the CI-only rhino-origin-e2e store when
+    // E2E_BLOB_READ_WRITE_TOKEN is set, and none otherwise: never a store
+    // token that happens to be in the shell.
+    env: { ...localSupabaseEnv(), DESIGN_READ_WRITE_TOKEN: e2eBlobToken() ?? "" },
   },
 });
