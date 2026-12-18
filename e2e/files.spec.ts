@@ -1,20 +1,27 @@
 import { test, expect } from "@playwright/test";
 import { authFile, type Role } from "./users";
+import { HAS_STORE, PNG, putTestBlob } from "./blob-store";
 
 // Seeded by supabase/e2e/seed.sql: editor2's file, linked by HO-E2E-OTRO.
 const FILE = "/api/upload/0000f11e-0000-4000-8000-000000000001";
+const SEEDED_PATHNAME = "diseno/00000000-0000-4000-8000-0000000000e2/plano.png";
 
 // Design files are in a private Blob store and open only through the app.
 // RLS on diseno_files decides who may read one: the uploader or an admin.
-// Without the store token (as here), a permitted request stops at the store
-// with 503; a refused one never gets that far.
+// With the CI store, a permitted request gets the file. Without a store, it
+// stops at the store with 503. A refused one never gets that far.
+const PERMITTED = HAS_STORE ? 200 : 503;
 const expected: Record<Role, number> = {
-  editor2: 503, // uploader
-  admin: 503,
+  editor2: PERMITTED, // uploader
+  admin: PERMITTED,
   editor: 404,
   qa: 404,
   viewer: 404,
 };
+
+test.beforeAll(async () => {
+  if (HAS_STORE) await putTestBlob(SEEDED_PATHNAME);
+});
 
 for (const [role, status] of Object.entries(expected) as [Role, number][]) {
   test.describe(role, () => {
@@ -24,6 +31,10 @@ for (const [role, status] of Object.entries(expected) as [Role, number][]) {
       const response = await request.get(FILE);
       expect(response.status()).toBe(status);
       expect(response.headers()["content-security-policy"]).toContain("sandbox");
+      if (status === 200) {
+        expect(response.headers()["content-type"]).toBe("image/png");
+        expect(Buffer.compare(await response.body(), PNG)).toBe(0);
+      }
     });
   });
 }
