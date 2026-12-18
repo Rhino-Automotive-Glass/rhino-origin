@@ -18,6 +18,17 @@ Production: https://origin.app.rhinoautoglass.mx
   only through `GET /api/upload/<id>`, for the uploader or an admin), Vercel for
   hosting (Node 24)
 
+### Abandoned uploads
+
+A file uploaded in a draft that is never saved stays in the Blob store and in
+`diseno_files`. Once a day per browser, the app (`UploadSweep`) asks
+`POST /api/upload/cleanup` to delete files older than 30 days that no saved
+sheet links to, and blobs whose upload never got a row (after 24 hours).
+Editors sweep their own files and admins everyone's; the request runs with the
+user's session, so RLS sets the scope and no service key is needed. Each
+browser sends its own draft's file ids, which are kept; a draft in another
+browser untouched for 30 days loses its files. See `src/lib/upload/cleanup.ts`.
+
 ## Local development
 
 1. Install dependencies. `@rhino-automotive-glass/auth-ui` comes from GitHub
@@ -69,8 +80,8 @@ or later (`npm ls zod`).
 
 Playwright tests in `e2e/` sign in as each role and use the app the way people
 do: create, edit and delete sheets, verify them as QA, read-only access, file
-cleanup when sheets are deleted or edited, the login page and the security
-headers, and who may open a design file. Uploads to Vercel Blob are not
+cleanup when sheets are deleted or edited, the abandoned-upload sweep, the
+login page and the security headers, and who may open a design file. Uploads to Vercel Blob are not
 covered (they need the real store).
 
 They run against a throwaway **local** Supabase in Docker, never the shared

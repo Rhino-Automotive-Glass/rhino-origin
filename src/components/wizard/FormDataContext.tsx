@@ -144,7 +144,7 @@ export function clearWizardDraft() {
 }
 
 /** Ids of the files in the saved draft (uploaded, not yet in a sheet). */
-function draftFileIds(): string[] {
+export function draftFileIds(): string[] {
   try {
     const draft = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || "null");
     const files: unknown = draft?.diseno?.persistedFiles;
