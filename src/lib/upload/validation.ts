@@ -3,6 +3,7 @@ import type { FileType, ValidationResult } from "@/types/upload";
 // Validation constants
 export const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 export const MAX_FILE_COUNT = 10;
+export const PDF_CONTENT_TYPE = "application/pdf";
 
 export const ACCEPTED_TYPES = {
   images: [
@@ -31,15 +32,17 @@ export const ACCEPTED_TYPES = {
 export const CAD_EXTENSIONS = [".dxf", ".dwg"];
 
 export const ACCEPTED_EXTENSIONS =
-  ".jpg,.jpeg,.png,.gif,.webp,.svg,.txt,.dxf,.dwg";
+  ".jpg,.jpeg,.png,.gif,.webp,.svg,.txt,.dxf,.dwg,.pdf";
 
 export function getFileExtension(filename: string): string {
-  return filename.toLowerCase().slice(filename.lastIndexOf("."));
+  const dot = filename.lastIndexOf(".");
+  return dot === -1 ? "" : filename.slice(dot).toLowerCase();
 }
 
 export function isValidFileType(file: File): boolean {
   const extension = getFileExtension(file.name);
   return (
+    extension === ".pdf" ||
     ACCEPTED_TYPES.images.includes(file.type) ||
     ACCEPTED_TYPES.text.includes(file.type) ||
     ACCEPTED_TYPES.cad.includes(file.type) ||
@@ -48,8 +51,9 @@ export function isValidFileType(file: File): boolean {
 }
 
 export function getFileType(file: File): FileType {
-  if (ACCEPTED_TYPES.images.includes(file.type)) return "image";
   const extension = getFileExtension(file.name);
+  if (extension === ".pdf") return "pdf";
+  if (ACCEPTED_TYPES.images.includes(file.type)) return "image";
   if (CAD_EXTENSIONS.includes(extension) || ACCEPTED_TYPES.cad.includes(file.type))
     return "cad";
   return "text";

@@ -1,6 +1,7 @@
 import { upload } from "@vercel/blob/client";
 import { createClient } from "@/app/lib/supabase/client";
 import { DESIGN_BLOB_ACCESS, userUploadPrefix } from "@/lib/upload/paths";
+import { PDF_CONTENT_TYPE } from "@/lib/upload/validation";
 import type {
   FileType,
   UploadCompleteRequest,
@@ -51,6 +52,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
 
       const blob = await upload(pathname, file, {
         access: DESIGN_BLOB_ACCESS,
+        contentType: fileType === "pdf" ? PDF_CONTENT_TYPE : undefined,
         handleUploadUrl: "/api/upload",
         abortSignal: signal,
         onUploadProgress: (progressEvent) => {
@@ -69,7 +71,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
         blob_pathname: blob.pathname,
         filename: file.name,
         file_size: file.size,
-        content_type: file.type || "application/octet-stream",
+        content_type: fileType === "pdf" ? PDF_CONTENT_TYPE : file.type || "application/octet-stream",
         file_type: fileType,
       };
 

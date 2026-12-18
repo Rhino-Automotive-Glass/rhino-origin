@@ -124,9 +124,12 @@ test.describe("editing", () => {
       await route.fulfill({ status: 503, json: { error: "test" } });
     });
     const request = page.waitForRequest((r) => r.url().endsWith("/api/upload"));
-    await page.locator('input[type="file"]').setInputFiles(["one.txt", "two.txt"].map((name) => ({
-      name, mimeType: "text/plain", buffer: Buffer.from("test"),
-    })));
+    const picker = page.locator('input[type="file"]');
+    await expect(picker).toHaveAttribute("accept", /\.pdf/);
+    await picker.setInputFiles([
+      { name: "one.PDF", mimeType: "", buffer: Buffer.from("%PDF-1.4") },
+      { name: "two.txt", mimeType: "text/plain", buffer: Buffer.from("test") },
+    ]);
     await request;
     await expect(page.getByRole("button", { name: "Ver archivos (2)" })).toBeVisible();
     await page.getByRole("button", { name: /Observaciones/ }).click();
@@ -136,7 +139,7 @@ test.describe("editing", () => {
     await expect(finish(page)).toBeDisabled();
     await page.reload();
     await expect(finish(page)).toBeDisabled();
-    await expect(page.getByText(/Se interrumpió la carga de one.txt, two.txt/)).toBeVisible();
+    await expect(page.getByText(/Se interrumpió la carga de one\.PDF, two\.txt/)).toBeVisible();
     await page.getByRole("button", { name: "Descartar cargas interrumpidas" }).click();
     await expect(finish(page)).toBeEnabled();
   });
