@@ -59,7 +59,7 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
   `Pulido`, `Barrenos`, `Marca`, `Serigrafia`, `Templado`, `Observaciones`.
 - `diseno_files`: `id` uuid, nullable `user_id`, immutable `storage_owner_id`, `blob_pathname`
   (`diseno/<uploader id>/<name>`, enforced by a check constraint), `blob_url`,
-  `filename`, `file_size`, `content_type`, `file_type` (`image|text|cad`).
+  `filename`, `file_size`, `content_type`, `file_type` (`image|text|cad|pdf`).
 - Sheet → files link is **only** `data.Diseno.archivos[].id`; no foreign key.
   Before deleting a file, check no saved sheet contains it:
   `.contains("data", { Diseno: { archivos: [{ id }] } })`.
@@ -79,8 +79,8 @@ update clears `verificadoPor`. Require the displayed `revision` on every
 edit and verification, including the final UPDATE. The revision trigger
 runs after the guard. A conflict must keep the draft and skip file cleanup.
 
-Apply `20261218151611_origin_sheet_revision_and_file_owner.sql` before
-deploying these changes. Account deletion clears `user_id`. RLS then allows
+`diseno_files.storage_owner_id` (`20261218151611_…`) keeps the uploader's
+UUID. Account deletion clears `user_id`. RLS then allows
 only admins to read the file. Check its path against `storage_owner_id`,
 never an identity inferred from the path. Unknown legacy owners stay blocked.
 

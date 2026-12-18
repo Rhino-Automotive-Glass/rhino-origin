@@ -26,7 +26,7 @@ Production: https://origin.app.rhinoautoglass.mx
   steps: Preparación, Diseño, Corte, Pulido, Barrenos, Marca, Serigrafía,
   Templado, Observaciones. It is stored as one row of `origin_sheets`, with
   the steps in a JSON column.
-- Design files (images, TXT, DXF/DWG, up to 100 MB) go to a private Vercel
+- Design files (images, PDF, TXT, DXF/DWG, up to 100 MB) go to a private Vercel
   Blob store and are opened only through the app, by their uploader or an
   admin.
 - Roles come from Rhino Access. The database enforces them with row level

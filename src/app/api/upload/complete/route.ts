@@ -4,7 +4,8 @@ import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 import { isUserUploadPathname } from "@/lib/upload/paths";
 import { designBlobToken } from "@/lib/upload/store";
-import type { UploadCompleteRequest, PersistedFile } from "@/types/upload";
+import { getFileExtension, PDF_CONTENT_TYPE } from "@/lib/upload/validation";
+import { FILE_TYPES, type UploadCompleteRequest, type PersistedFile } from "@/types/upload";
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -38,7 +39,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     // Validate file_type
-    if (!["image", "text", "cad"].includes(body.file_type)) {
+    if (!FILE_TYPES.includes(body.file_type)) {
       return NextResponse.json(
         { error: "Invalid file type" },
         { status: 400 }
@@ -61,6 +62,12 @@ export async function POST(request: Request): Promise<NextResponse> {
         return NextResponse.json({ error: "File not found" }, { status: 400 });
       }
       throw error;
+    }
+
+    const isPdf = blob.contentType === PDF_CONTENT_TYPE;
+    if (isPdf !== (body.file_type === "pdf") ||
+        (isPdf && getFileExtension(body.filename) !== ".pdf")) {
+      return NextResponse.json({ error: "Invalid PDF file metadata" }, { status: 400 });
     }
 
     // Insert file metadata into Supabase

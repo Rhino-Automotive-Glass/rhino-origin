@@ -38,19 +38,9 @@ and this folder has only Origin's.
 | `20261216155249_drop_diseno_files_order_code.sql` | `rhino_origin_drop_diseno_files_order_code` |
 | `20261217185957_origin_sheets_rls_initplan.sql` | `rhino_origin_origin_sheets_rls_initplan` |
 | `20261217193329_merge_permissive_policies.sql` | `rhino_origin_merge_permissive_policies` |
+| `20261218151611_origin_sheet_revision_and_file_owner.sql` | `rhino_origin_origin_sheet_revision_and_file_owner` |
+| `20261218164343_origin_allow_pdf_design_files.sql` | `rhino_origin_origin_allow_pdf_design_files` |
 
 The first four files were named with 8-digit dates until 2026-12-16; they
 were renamed to 14-digit versions (the recorded version where there is one).
 Comments in older files may still use the old names.
-
-## Pending deployment
-
-Apply `20261218151611_origin_sheet_revision_and_file_owner.sql` before
-deploying the corresponding app code. This adds server-managed sheet
-revisions and retains the UUID needed to check an upload path after account
-deletion. No RLS policy changes. Existing files with an unknown uploader or
-legacy paths require independent ownership evidence before recovery.
-
-Before rollout, ask editors to finish drafts in the old UI. Unscoped drafts
-cannot be assigned safely to an account. Reload open app tabs after deployment
-so old clients stop sending unversioned writes.

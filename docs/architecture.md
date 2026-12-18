@@ -91,7 +91,7 @@ erDiagram
     text filename
     bigint file_size
     text content_type
-    text file_type "image | text | cad"
+    text file_type "image | text | cad | pdf"
     timestamptz created_at
   }
 ```
@@ -174,8 +174,7 @@ the user uploads them again or explicitly discards them.
   both read and update. On conflict the reviewer must reload and review again.
 
 The database assigns a new UUID revision on every write after the verification
-guard runs. No client timestamp is used for conflict detection. Apply
-`20261218151611_origin_sheet_revision_and_file_owner.sql` before deployment.
+guard runs. No client timestamp is used for conflict detection.
 
 ## A design file's life
 

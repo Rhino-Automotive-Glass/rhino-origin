@@ -1,6 +1,7 @@
 // File upload types
 
-export type FileType = "image" | "text" | "cad";
+export const FILE_TYPES = ["image", "text", "cad", "pdf"] as const;
+export type FileType = (typeof FILE_TYPES)[number];
 
 export type UploadStatus = "pending" | "uploading" | "completed" | "failed";
 

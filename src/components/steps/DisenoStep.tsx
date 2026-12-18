@@ -230,7 +230,7 @@ export function DisenoStep() {
             <span className="font-semibold">Click para subir</span> o arrastra y suelta
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Imágenes (JPG, PNG, GIF, WebP, SVG), archivos TXT o CAD (DXF, DWG)
+            Imágenes (JPG, PNG, GIF, WebP, SVG), archivos PDF, TXT o CAD (DXF, DWG)
           </p>
           <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
             Máximo 100MB por archivo, {MAX_FILE_COUNT} archivos en total
@@ -430,7 +430,11 @@ export function DisenoStep() {
                         className="text-sm font-medium text-gray-900 dark:text-white truncate"
                         title={file.filename}
                       >
-                        {file.filename}
+                        {file.file_type === "pdf" ? (
+                          <a className="underline" href={designFileUrl(file.id)} download>
+                            {file.filename}
+                          </a>
+                        ) : file.filename}
                       </p>
                       <button
                         onClick={() => handleDeletePersisted(file.id)}

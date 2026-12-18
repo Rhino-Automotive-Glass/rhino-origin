@@ -4,6 +4,9 @@ import { createClient } from "@/app/lib/supabase/server";
 import { EDITOR_LEVEL, getHierarchyLevel } from "@/app/lib/auth/hierarchy";
 import { isUserUploadPathname } from "@/lib/upload/paths";
 import { BlobStoreNotConfigured, designBlobToken } from "@/lib/upload/store";
+import { ACCEPTED_EXTENSIONS, ACCEPTED_TYPES, getFileExtension, MAX_FILE_SIZE, PDF_CONTENT_TYPE } from "@/lib/upload/validation";
+
+const allowedExtensions = ACCEPTED_EXTENSIONS.split(",");
 
 // A reason the caller may see. Any other error (Blob service, bugs) is logged
 // and answered with a generic message, never its own text.
@@ -43,47 +46,15 @@ export async function POST(request: Request): Promise<NextResponse> {
         }
 
         // Validate file extension
-        const extension = pathname.toLowerCase().slice(pathname.lastIndexOf("."));
-        const allowedExtensions = [
-          ".jpg",
-          ".jpeg",
-          ".png",
-          ".gif",
-          ".webp",
-          ".svg",
-          ".txt",
-          ".dxf",
-          ".dwg",
-        ];
+        const extension = getFileExtension(pathname);
 
         if (!allowedExtensions.includes(extension)) {
           throw new UploadRejected("File type not allowed");
         }
 
         return {
-          allowedContentTypes: [
-            // Images
-            "image/jpeg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "image/svg+xml",
-            // Text
-            "text/plain",
-            // CAD
-            "application/dxf",
-            "application/acad",
-            "application/x-acad",
-            "application/x-autocad",
-            "image/vnd.dxf",
-            "image/x-dxf",
-            "image/vnd.dwg",
-            "image/x-dwg",
-            "application/dwg",
-            "application/x-dwg",
-            "application/octet-stream",
-          ],
-          maximumSizeInBytes: 100 * 1024 * 1024, // 100MB
+          allowedContentTypes: extension === ".pdf" ? [PDF_CONTENT_TYPE] : Object.values(ACCEPTED_TYPES).flat(),
+          maximumSizeInBytes: MAX_FILE_SIZE,
           // Unguessable URLs, and two files with the same name no longer
           // collide ("blob already exists").
           addRandomSuffix: true,

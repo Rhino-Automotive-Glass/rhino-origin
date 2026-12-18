@@ -117,9 +117,10 @@ The **Diseño** step takes the part's drawings and photos.
 ![Diseño step](images/wizard-diseno.png)
 
 - Click the box or drag files onto it. Accepted: JPG, PNG, GIF, WebP and SVG
-  images, TXT, and DXF or DWG CAD files. Up to 100 MB per file and 10 files
+  images, PDF, TXT, and DXF or DWG CAD files. Up to 100 MB per file and 10 files
   per sheet.
-- **Ver archivos (N)** lists them, with thumbnails for images. **Eliminar
+- **Ver archivos (N)** lists them, with thumbnails for images and download
+  links for PDFs. **Eliminar
   archivo** removes one from the sheet.
 - Files are private. They open only inside the app, for the person who
   uploaded them and for admins, never from a public link.
