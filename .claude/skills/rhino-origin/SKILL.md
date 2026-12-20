@@ -1,6 +1,6 @@
 ---
 name: rhino-origin
-description: Use when working in the rhino-origin repository (Rhino Automotive Glass "Sistema de Formatos de Origen", origin sheets / hojas de origen) - changing the sheet wizard or a step (Preparación, Diseño, Corte, Pulido, Barrenos, Marca, Serigrafía, Templado, Observaciones), the origin_sheets or diseno_files tables, RLS policies, triggers or migrations on the Supabase project shared by every Rhino app, design-file uploads to the private Vercel Blob store, roles and permissions, the abandoned-upload sweep, Playwright e2e tests, the local demo or docs screenshots; or debugging saves that silently change nothing, verification that resets, files that will not open or upload, or 401/403/503 answers from /api/upload or /api/products/search.
+description: Use when working in the rhino-origin repository (Rhino Automotive Glass "Sistema de Formatos de Origen", origin sheets / hojas de origen) - changing the sheet wizard or a step (Preparación, Diseño, Corte, Pulido, Barrenos, Marca, Serigrafía, Templado, Observaciones), the sheet summary or its PDF download, accepted design file types, the origin_sheets or diseno_files tables, RLS policies, triggers or migrations on the Supabase project shared by every Rhino app (including applying or recording one in production), design-file uploads to the private Vercel Blob store, roles and permissions, the abandoned-upload sweep, Playwright e2e tests, the local demo or docs screenshots, or merging a PR that deploys to production; or debugging saves that silently change nothing, verification that resets, files that will not open or upload, or 401/403/503 answers from /api/upload or /api/products/search, or production pages that hang or load slowly.
 ---
 
 # Rhino Origin
@@ -9,6 +9,10 @@ Next.js 16 app where Rhino Automotive Glass records origin sheets: the
 manufacturing spec of one glass part. Editors create sheets in a nine-step
 wizard, QA verifies them, every role reads them. UI text is Spanish; code and
 docs are English.
+
+Production: `https://origin.app.rhinoautoglass.mx` (Vercel project
+`brilliantai/rhino-origin`; `rhino-origin.vercel.app` redirects there).
+Shared Supabase project: *Rhino Product Codes*, ref `uzgomevojvzdzfunjhdr`.
 
 **Core principle: the database decides.** Every read and write runs as the
 signed-in user under RLS and triggers in a Supabase project that **every Rhino
@@ -36,12 +40,13 @@ lifecycle), `docs/authentication.md`, `docs/user-guide.md`,
 | --- | --- |
 | `src/app/page.tsx` | Create/edit sheet: header + wizard. Read-only roles see *Acceso de Solo Lectura* |
 | `src/app/hojas-origen/page.tsx` | List, summary, PDF download, edit, delete, QA verify (browser → Supabase directly) |
-| `src/components/wizard/` | `FormDataContext` (form and upload state), `drafts.ts` (account and tab isolation), `WizardContext` (step order), `WizardNavigation` (builds sheet JSON), `ReviewModal` (saves), `SheetSummary` |
+| `src/app/(auth)/`, `src/app/account/` | auth-ui pages: `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/account/password`. `/auth/*` is only the callback |
+| `src/components/wizard/` | `FormDataContext` (form and upload state), `drafts.ts` (account and tab isolation), `WizardContext` (step order), `WizardNavigation` (builds sheet JSON), `ReviewModal` (saves once: `saveLocked` ref), `SheetSummary` (renders `summary.ts`) |
 | `src/components/steps/<Name>Step.tsx` | One component per step |
 | `src/types/originSheet.ts` | Saved JSON shape of a sheet |
-| `src/lib/originSheet/normalize.ts` | Reads older JSON for the list, summary and editor. Keep unknown applicability distinct from `false`. QA updates use raw JSON. |
+| `src/lib/originSheet/` | `normalize.ts` reads older JSON for the list, summary and editor (keep unknown applicability distinct from `false`; QA updates use raw JSON). `summary.ts` builds the summary lines for review, list and PDF. `downloadPdf.ts`: jsPDF, imported only on click |
 | `src/app/api/upload/*` | Blob token (`POST /api/upload`), record (`/complete`), `GET`/`DELETE /<id>`, sweep (`/cleanup`) |
-| `src/lib/upload/` | `paths.ts` (owner prefix), `cleanup.ts` (sweep), `discard.ts`, `uploader.ts`, `store.ts` (store token) |
+| `src/lib/upload/` | `validation.ts` (accepted extensions, MIME types, size), `paths.ts` (owner prefix), `cleanup.ts` (sweep), `discard.ts`, `uploader.ts`, `store.ts` (store token) |
 | `src/lib/rbac/permissions.ts` | Screen permissions per role; unknown role → viewer |
 | `src/app/lib/auth/hierarchy.ts` | `getHierarchyLevel()`, `EDITOR_LEVEL` 60, `ADMIN_LEVEL` 80 for API routes |
 | `src/proxy.ts` | Next 16 proxy (not `middleware.ts`): auth-ui session refresh + redirects |
@@ -99,6 +104,8 @@ never an identity inferred from the path. Unknown legacy owners stay blocked.
 | Wizard state "sticks" between runs | Account-scoped `rhino-origin-draft:<user>:<id>` snapshots, tab pointer in sessionStorage, Web Locks for open drafts | **Limpiar** clears the current draft. Ignore unscoped legacy keys |
 | Starting a new sheet drops an open edit | `startDraft(userId, null)` cancels this tab’s pending edit | Intended |
 | **Finalizar** disabled | Pending, failed or interrupted uploads | Wait, retry, reselect or explicitly remove them |
+| Two sheets from one **Guardar** | React disables the button only after a re-render | Keep the `saveLocked` ref in `ReviewModal`; release it only on failure |
+| Production hangs, then sometimes loads fast | Some ISPs drop certain Vercel edge IPs (seen: `216.198.79.1`, `64.29.17.1`); TCP never connects | `curl -w '%{remote_ip} connect=%{time_connect} ttfb=%{time_starttransfer}'`, then retry with `--resolve <host>:443:76.76.21.22`. The app answers in ~0.4 s: not an app bug |
 
 ## Recipes
 
@@ -114,11 +121,25 @@ never an identity inferred from the path. Unknown legacy owners stay blocked.
    `npm run docs:screenshots` if the screens changed.
 No migration needed: steps live in `data` jsonb.
 
-**Change the database:** new file in `supabase/migrations/` (timestamped,
-idempotent where possible); run `npm run e2e:db` (applies it on top of the
-production snapshot and checks invariants) and `npm run test:e2e`; then
-follow `supabase/migrations/README.md` to apply it to the shared project
-**with the user**, and record it there.
+**Add a design file type:** extension, MIME types and `getFileType` in
+`src/lib/upload/validation.ts`; `FILE_TYPES` in `src/types/upload.ts`; a
+migration widening `diseno_files_file_type_check`; the Diseño copy in
+`DisenoStep.tsx`; `e2e/upload.spec.ts`; docs. `/api/upload` allows
+`ACCEPTED_TYPES` (PDF is pinned to `application/pdf` there and in
+`/complete`). Non-image files download as attachments.
+
+**Change the database:** `supabase migration new <name>` (idempotent where
+possible); `npm run e2e:db && npm run test:e2e` (applies it on top of the
+production snapshot and checks invariants; CI `e2e` repeats this on the PR).
+Production only **with the user's go-ahead**, per
+`supabase/migrations/README.md`:
+1. Inspect with `supabase db query --remote=uzgomevojvzdzfunjhdr --read-only "<sql>"`.
+   Never `supabase link` this repo (`db push` would then aim at production).
+   The Supabase MCP connector may not list this project; the CLI can.
+2. Apply the file and its `supabase_migrations.schema_migrations` row in one
+   transaction (`--yes --file <tx.sql>`), then re-check with `--read-only`.
+3. Merge the code that needs it only afterwards.
+4. Record it in the README's Versions table; mirror it in `rhino-catalog`.
 
 Signed-out requests matching the proxy redirect to login (307) before route checks.
 
@@ -139,3 +160,10 @@ npm run e2e:db && npm run test:e2e     # Docker, Supabase CLI, psql, ../rhino-pr
 
 CI requires jobs `check` and `e2e`. Update `docs/` and this skill when
 behavior, routes, roles or tables change.
+
+## Ship
+
+Branch from `main`, open a PR, wait for `check` and `e2e`, then merge with a
+merge commit (`gh pr merge <n> --merge --delete-branch`). **Merging to `main`
+deploys production on Vercel**, so a PR's migration is applied and recorded
+first.

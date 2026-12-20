@@ -19,10 +19,30 @@ and this folder has only Origin's.
    `migrations-in-baseline.txt`.
 3. Apply it to the shared project in one transaction, and in the same
    transaction record it in `supabase_migrations.schema_migrations` with
-   `version` = the file's version and `name` = `rhino_origin_<name>`.
-4. Copy the file to `rhino-catalog/supabase/migrations/` as
-   `<version>_rhino_origin_<name>.sql`. That folder mirrors the shared
-   history.
+   `version` = the file's version, `name` = `rhino_origin_<name>` and
+   `statements` = `ARRAY[<the file's text>]`. The CLI reaches the project
+   without linking this repo:
+
+   ```bash
+   supabase db query --remote=uzgomevojvzdzfunjhdr --read-only "<sql>"  # checks
+   supabase db query --remote=uzgomevojvzdzfunjhdr --yes --file tx.sql  # BEGIN; <file>; INSERT …; COMMIT;
+   ```
+
+   Merge the app code that needs it only afterwards: merging to `main`
+   deploys production.
+4. Mirror it in `rhino-catalog`, whose `supabase/migrations/` holds the
+   shared history as the ledger stores it (not a copy of this file):
+
+   ```bash
+   mkdir -p "$TMP/fetch/supabase/migrations"
+   cp ../rhino-catalog/supabase/config.toml "$TMP/fetch/supabase/"
+   supabase migration fetch --remote=uzgomevojvzdzfunjhdr --workdir "$TMP/fetch" --yes
+   cp "$TMP/fetch/supabase/migrations/<version>_rhino_origin_<name>.sql" ../rhino-catalog/supabase/migrations/
+   ```
+
+   Then update the version count and list in `rhino-catalog/supabase/README.md`
+   and the reviewed list in `test/migration-layout.test.mjs`, and run
+   `npm test` there.
 
 ## Versions
 
