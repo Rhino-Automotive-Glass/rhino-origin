@@ -95,7 +95,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # Pinned: resolving "latest" hits GitHub's API rate limit now and then.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.0.0
 
