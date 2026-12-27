@@ -18,7 +18,7 @@
     "docs:screenshots": "bash scripts/demo-db.sh && playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
-    "@rhino-automotive-glass/auth-ui": "^0.10.1",
+    "@rhino-automotive-glass/auth-ui": "^0.10.2",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.120.1",
     "@vercel/analytics": "^2.0.1",
