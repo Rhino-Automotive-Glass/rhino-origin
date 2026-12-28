@@ -20,7 +20,7 @@
   "dependencies": {
     "@rhino-automotive-glass/auth-ui": "^0.10.2",
     "@supabase/ssr": "^0.8.0",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",
     "jspdf": "^4.2.1",
@@ -29,7 +29,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24",
     "@types/react": "^19.3.4",
